@@ -37,7 +37,7 @@ console.log('-- the shaders read it, and are given it --');
   ok(/totalEmissiveRadiance \+= fogColor \* pow\( 1\.0 - clamp\( dot\( normalize\( cameraPosition - vEnvW \)/.test(th) && /#ifdef USE_FOG/.test(th), 'and mirrors the sky at a grazing look (a Phong material: cameraPosition is given)');
   {
     const ga = html.indexOf('const GRP = {'), gb = html.indexOf('/* the painted blade (GRP)', ga);
-    const tctx = vm.createContext({ GFX: { lv: 0 }, GFXQ: [{ det: 0 }], ENV: { tu: {} }, VU: { uTime: { value: 0 }, uWind: { value: .5 } }, ENVU: { sun: 'sun' } });
+    const tctx = vm.createContext({ GFX: { lv: 0 }, GFXQ: [{ det: 0 }], LOOKV: { k: 0 }, ENV: { tu: {} }, VU: { uTime: { value: 0 }, uWind: { value: .5 } }, ENVU: { sun: 'sun' } });
     vm.runInContext(html.slice(ga, gb) + th + '\n;globalThis.$ = s => eval(s);', tctx, { filename: 'terrain.js' });
     const sh = { uniforms: {}, vertexShader: '#include <begin_vertex>\n', fragmentShader: 'void main() {\n#include <color_fragment>\n}' };
     tctx.$('envTerrainHook')(sh);

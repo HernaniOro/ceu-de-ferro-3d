@@ -29723,7 +29723,7 @@ const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
    version 8, which a dirt road or a track slows less; foot). dash: the dash of a class on the 2D maps, in line widths */
 const RN = {
   w: [8, 6, 3.5, 3], bed: [null, [40, 160], [18, 80], [14, 60]], kind: [70, 40, 0, 0],
-  pal: { ww2: [0, 0x9a8f78, 0x8a7a5a, 0x96805e], modern: [0, 0x6f6f6a, 0x8a7d62, 0x98835f] }, draw: { a: [.95, .8, .55, .6], lw: [1.4, 1.1, .8, .75], dash: [null, null, null, [3, 2]] }, off: [-2, -1.6, -1.2, -1],
+  pal: { ww2: [0, 0x9a8f78, 0x8a7a5a, 0x96805e], modern: [0, 0x6f6f6a, 0x8a7d62, 0x98835f] }, draw: { a: [.95, .8, .55, .6], lw: [1.4, 1.1, .8, .75], dash: [null, null, null, [3, 2]] }, off: [-4, -3, -2, -1],
   cell: 512, fld: 256, sw: 120, onAx: 250, tripMax: 4500, cls: { veh: [1, 1.25, 1.8, 1.45], trk: [1, 1.2, 1.4, 1.1], foot: [1.3, 1.1, .9, .95] },
   nodes: {
     B0: ['b', 0], B1: ['b', 1], T0: ['t', 0], T1: ['t', 1],
@@ -64938,7 +64938,7 @@ syncScene = (g0 => dt => {
   const put = (x, z, h, d, far, man) => {
     if (n >= CSHAD.max || !d) return; const dx = x - c.x, dz = z - c.z; if (dx * dx + dz * dz > (far ? far * far : F2)) return;
     const e = !man && d.env, hl = man ? man[0] : e ? e[3] : (d.l || 4) * GS / 2, hw = man ? man[1] : e ? e[5] : (d.w || 2) * GS / 2, fx = Math.cos(h), fz = -Math.sin(h);
-    const G = (x, z) => Math.max(gndY(x, z), hgt(x, z)), yf = G(x + fx * hl, z + fz * hl), yb = G(x - fx * hl, z - fz * hl), yl = G(x - fz * hw, z + fx * hw), yr = G(x + fz * hw, z - fx * hw), y0 = Math.max(G(x, z), (yf + yb) / 2, (yl + yr) / 2);   // over the drawn ground and the match's (a bridge's deck), whichever is higher
+    const G = (x, z) => Math.max(gndY(x, z), hgt(x, z)), yf = G(x + fx * hl, z + fz * hl), yb = G(x - fx * hl, z - fz * hl), yl = G(x - fz * hw, z + fx * hw), yr = G(x + fz * hw, z - fx * hw), y0 = Math.max(deckY(x, z), (yf + yb) / 2, (yl + yr) / 2);   // over the drawn ground and the match's (a bridge's deck), whichever is higher
     CSH.x.set(fx * 2 * hl, yf - yb, fz * 2 * hl).normalize(); CSH.z.set(-fz * 2 * hw, yl - yr, fx * 2 * hw).normalize(); CSH.y.crossVectors(CSH.z, CSH.x).normalize(); CSH.z.crossVectors(CSH.x, CSH.y);
     CSH.m.makeBasis(CSH.x, CSH.y, CSH.z); CSH.q.setFromRotationMatrix(CSH.m);
     me.setMatrixAt(n++, CSH.m.compose(CSH.v.set(x, y0 + CSHAD.lift, z), CSH.q, CSH.s.set(hl * 2 * (man ? 1 : CSHAD.grow[0]), 1, hw * 2 * (man ? 1 : CSHAD.grow[1]))));
@@ -65497,7 +65497,7 @@ function baseScene(b, t) {
     const L = []; for (let i = -480; i <= 480; i += 120) L.push(box(40, 1.1, 2, i, 0, 0));
     for (const z of [-20.6, 20.6]) L.push(box(1080, 1.1, .8, 0, 0, z));   // the edge lines
     for (const e of [-1, 1]) for (let k = 0; k < 8; k++) L.push(box(30, 1.1, 1.8, e * 525, 0, -15.75 + k * 4.5));   // the threshold bars at each end
-    add(vkGeo(L), mat(AFL.mark), 0, 2.1, 150);
+    add(vkGeo(L), mat(AFL.mark, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 0, 2.1, 150);   // 15 cm over the runway: offset, or far off (and with the camera's near plane close) they flickered
   }
   (t > 1 ? BASE.ins : BASE[S.era]).forEach(([k, x, z, w, d, hh], j) => {
     const id = 200 + t * 10 + j, o = S.T.byId[id], y = o ? o.y - gy : 0, ms = (wo.base[id] = []), keep = (me, c) => { me.userData.c = c; ms.push(me); return me; };
@@ -73621,6 +73621,14 @@ const GFXQ = [
   { k: 'alta', nm: 'Alta', sub: 'detalhe', dpr: 2, det: 2, water: 1, clouds: 1, shadow: 320, aniso: 8 }];
 const GFX = { lv: 1, key: 'ceu-de-ferro-3d-graficos', saved: false };
 const gfxLevel = () => GFX.lv;
+/* the look over every level (cf-texturas), LOOKV.k: 0 as before; 1 filmic: a tone curve in every lit material (three.js r128's
+   CustomToneMapping, fed what the page draws as display values: to light, times the exposure e, the ACES fit, back to display values, then
+   sat of the saturation), so the shadows deepen, the midtones open and a bright sky or sunlit wall rolls off instead of clipping, with the
+   sun's shadows soft (PCFSoftShadowMap); the haze, the sky and the smoke are mixed after it and stay as they are, so the horizon does not
+   move; 2 the same and a richer ground: the rock projected three ways on the slopes (it streaked 1.5 to 3 times on a cliff) and the two
+   wide octaves of the detail turned (their grids no longer line up). ?visual= or localStorage cf-visual pick another; LOOKV.def otherwise */
+const LOOKV = { def: 0, k: 0, e: 1, sat: 1 };
+try { const m = typeof location !== 'undefined' && location.search.match(/[?&]visual=(\d)/), v = m ? m[1] : localStorage.getItem('cf-visual'); LOOKV.k = v !== null && v !== '' ? clamp(+v | 0, 0, 2) : LOOKV.def; } catch (e) { LOOKV.k = LOOKV.def; }
 try { const q = GFXQ.findIndex(g => g.k === localStorage.getItem(GFX.key)); if (q >= 0) { GFX.lv = q; GFX.saved = true; } } catch (e) {}
 /* with nothing picked yet, the first world looks at the video card: Baixa on one built into the processor (or drawn in software), Média otherwise */
 function gfxAuto() {
@@ -73639,6 +73647,12 @@ const ENV = { at: null, tex: null, puff: null, terrain: null, sky: null, water: 
 if (typeof THREE !== 'undefined') {
   for (const k in THREE.ShaderLib) { const u = THREE.ShaderLib[k].uniforms; if (u && u.fogColor) Object.assign(u, { fogSun: { value: ENVU.sun }, fogSunC: { value: ENVU.sunC }, fogP: { value: ENVU.fp } }); }
   const C = THREE.ShaderChunk;
+  C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', `vec3 CustomToneMapping( vec3 color ) {
+	vec3 l = pow( max( color, 0.0 ), vec3( 2.2 ) ) * toneMappingExposure;
+	l = clamp( ( l * ( 2.51 * l + 0.03 ) ) / ( l * ( 2.43 * l + 0.59 ) + 0.14 ), 0.0, 1.0 );
+	vec3 c = pow( l, vec3( 1.0 / 2.2 ) );
+	return mix( vec3( dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ) ), c, ${LOOKV.sat.toFixed(3)} );
+}`);   // LOOKV 1 and 2
   C.fog_pars_vertex = '#ifdef USE_FOG\n\tvarying float fogDepth;\n\tvarying vec3 vFogDir;\n#endif';
   C.fog_vertex = '#ifdef USE_FOG\n\tfogDepth = - mvPosition.z;\n\tvFogDir = ( vec4( mvPosition.xyz, 0.0 ) * viewMatrix ).xyz;\n#endif';
   C.fog_pars_fragment = '#ifdef USE_FOG\n\tuniform vec3 fogColor;\n\tvarying float fogDepth;\n\tvarying vec3 vFogDir;\n\tuniform vec4 fogSun;\n\tuniform vec3 fogSunC;\n\tuniform vec4 fogP;\n\t#ifdef FOG_EXP2\n\t\tuniform float fogDensity;\n\t#else\n\t\tuniform float fogNear;\n\t\tuniform float fogFar;\n\t#endif\n#endif';
@@ -73738,7 +73752,8 @@ function envTerrainHook(sh) {
   Object.assign(sh.uniforms, ENV.tu, GRPU());   // the painted grass (GRP): the wind's clock and gusts
   sh.vertexShader = 'attribute vec2 envS;\nvarying vec3 vEnvW;\nvarying vec3 vEnvN;\nvarying vec2 vEnvS;\n' + sh.vertexShader.replace('#include <begin_vertex>',
     '#include <begin_vertex>\n\tvEnvW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;\n\tvEnvN = normalize( mat3( modelMatrix ) * objectNormal );\n\tvEnvS = envS;');
-  const head = '#define ENV_Q ' + Q.det + '\nuniform sampler2D tEnv;\nuniform sampler2D tEnvN;\nuniform vec3 uSand;\nuniform vec3 uSnow;\nuniform vec3 uRock;\nuniform vec3 uSoil;\nuniform float uBump;\nuniform float uSat;\nuniform float uTone;\nuniform float uWL;\nuniform float uWet;\nvarying vec3 vEnvW;\nvarying vec3 vEnvN;\nvarying vec2 vEnvS;\n' + GRP_GLSL();
+  let head = '#define ENV_Q ' + Q.det + '\nuniform sampler2D tEnv;\nuniform sampler2D tEnvN;\nuniform vec3 uSand;\nuniform vec3 uSnow;\nuniform vec3 uRock;\nuniform vec3 uSoil;\nuniform float uBump;\nuniform float uSat;\nuniform float uTone;\nuniform float uWL;\nuniform float uWet;\nvarying vec3 vEnvW;\nvarying vec3 vEnvN;\nvarying vec2 vEnvS;\n' + GRP_GLSL();
+  if (LOOKV.k > 1) head += 'float tpG( float s ) { vec3 w = pow( abs( vEnvN ), vec3( 4.0 ) ); w /= w.x + w.y + w.z; return texture2D( tEnv, vEnvW.zy * s ).g * w.x + texture2D( tEnv, vEnvW.xz * s ).g * w.y + texture2D( tEnv, vEnvW.xy * s ).g * w.z; }\nconst mat2 eR1 = mat2( 0.799, 0.602, -0.602, 0.799 ), eR2 = mat2( 0.326, 0.946, -0.946, 0.326 );\n';
   sh.fragmentShader = head + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
 	float eD = distance( vEnvW, cameraPosition ), eFine = 1.0 - smoothstep( 400.0, 1800.0, eD );
 	vec2 eG = vec2( 0.0 );
@@ -73787,6 +73802,10 @@ function envTerrainHook(sh) {
 #endif`).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#if ENV_Q > 0\n\tnormal = normalize( ( viewMatrix * vec4( normalize( normalize( vEnvN ) - vec3( eG.x, 0.0, eG.y ) ), 0.0 ) ).xyz );\n#endif')
     .replace('#include <lights_phong_fragment>', '#include <lights_phong_fragment>\n\tmaterial.specularShininess = mix( material.specularShininess, 48.0, eWk );\n\tmaterial.specularColor = mix( material.specularColor, vec3( 0.14 ), eWk );')
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_FOG\n\tif ( eRef > 0.0 ) totalEmissiveRadiance += fogColor * pow( 1.0 - clamp( dot( normalize( cameraPosition - vEnvW ), normalize( vEnvN ) ), 0.0, 1.0 ), 3.0 ) * eRef * 0.5;\n#endif');   // the wet ground mirrors the sky (the haze\'s colour) at a grazing look
+  if (LOOKV.k > 1) sh.fragmentShader = sh.fragmentShader   // the richer ground (LOOKV 2): the wide octaves turned, the rock three ways
+    .replace('texture2D( tEnv, eUv * ( 1.0 / 181.0 )', 'texture2D( tEnv, eR1 * eUv * ( 1.0 / 181.0 )')
+    .replace('texture2D( tEnv, eUv * ( 1.0 / 1637.0 )', 'texture2D( tEnv, eR2 * eUv * ( 1.0 / 1637.0 )')
+    .replace('uRock * ( 0.62 + 0.55 * mix( 0.5, d1.g, eFine ) ) * ( 0.85 + 0.3 * d2.g )', 'uRock * ( 0.62 + 0.55 * mix( 0.5, tpG( 1.0 / 23.0 ), eFine ) ) * ( 0.85 + 0.3 * tpG( 1.0 / 181.0 ) )');
 }
 /* rain wets the ground (cf-pol-graficos 3): how wet it is goes toward the rain's strength, quickly while it rains harder (up s) and slowly
    as it dries (dry s), by the battle's clock; a world that starts in the rain starts wet. The ground and the roads darken with it, take a
@@ -73914,6 +73933,7 @@ void main() {
 	foam *= smoothstep( 0.42, 0.62, f.g * 0.55 + f2.r * 0.45 ) * ( 1.0 - smoothstep( 0.2, 0.6, px ) );
 	c = mix( c, mix( uHor, vec3( 0.93, 0.95, 0.96 ), 0.65 ) * uLit, foam * 0.85 );
 	gl_FragColor = vec4( c, max( al, foam * 0.85 ) );
+	#include <tonemapping_fragment>
 	#include <fog_fragment>
 }`;
 /* the clouds: puffs that always face the camera, in one draw; lit on top, shaded below, faded out when the camera flies into them */
@@ -73951,7 +73971,7 @@ function envApply() {
     for (let k = T.h.length, N = T.N, q = 0; k < n; k++, q++) for (let e = 0, a = Math.floor(q / N) * (N + 1) + q % N; e < 3; e++) col[k * 3 + e] = (col[a * 3 + e] + col[(a + 1) * 3 + e] + col[(a + N + 1) * 3 + e] + col[(a + N + 2) * 3 + e]) / 4;   // a middle, its corners' colour again
     g.setAttribute('envS', new THREE.BufferAttribute(s, 2)); g.attributes.color.needsUpdate = true;
     const m = new THREE.MeshPhongMaterial({ color: 0xffffff, vertexColors: true, shininess: 3, specular: 0x0c0c0c });
-    m.onBeforeCompile = sh => { sky3Ill(sh); envTerrainHook(sh); }; m.customProgramCacheKey = () => 'env-terrain-' + GFX.lv + (m.onBeforeCompile !== envTerrainHook ? '-ill' : '');   // with the flares' light from the first compile (-ill: a program of its own; sky3Init wraps it the same way)
+    m.onBeforeCompile = sh => { sky3Ill(sh); envTerrainHook(sh); }; m.customProgramCacheKey = () => 'env-terrain-' + GFX.lv + '-v' + LOOKV.k + (m.onBeforeCompile !== envTerrainHook ? '-ill' : '');   // with the flares' light from the first compile (-ill: a program of its own; sky3Init wraps it the same way)
     ENV.terrain.material.dispose(); ENV.terrain.material = m;
   }
   /* the roads and the towns' streets: lit, worn, rutted (envRoadHook) instead of flat and darkened by hand at night; one program for all, each class its uniforms */
@@ -74003,7 +74023,8 @@ function envApply() {
     scene.add(ENV.cloud);
   }
   /* the sun's shadows near the camera (Alta) */
-  renderer.shadowMap.enabled = !!Q.shadow; renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.enabled = !!Q.shadow; renderer.shadowMap.type = LOOKV.k ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+  renderer.toneMapping = LOOKV.k ? THREE.CustomToneMapping : THREE.NoToneMapping; renderer.toneMappingExposure = LOOKV.e;   // the look (LOOKV): set before the first frame, so every program is made with it
   let sun = null; scene.traverse(o => { if (o.isDirectionalLight) sun = o; });
   if (sun && Q.shadow) {
     const r = Q.shadow, c = sun.shadow.camera; sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006; sun.shadow.normalBias = .6;
@@ -74144,7 +74165,7 @@ function vnvKey() {
    by how square they face the eye (warm), seen through smoke, with a little noise (grain) and darker corners (vig) */
 const TH = { rt: null, sc: null, oc: null, hot: null, u: null, L: 3, cold: [.06, .36], fire: [.78, .97], warm: [.62, .38], grain: .05, vig: .7, sz: null };
 function thInit() {
-  TH.rt = new THREE.WebGLRenderTarget(1, 1, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true });
+  TH.rt = new THREE.WebGLRenderTarget(1, 1, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, stencilBuffer: true });   // stencil: r128 gives a depth-only target 16 bits of depth (the water's banks, the runways and the footings flickered) and no stencil for the trenches' lid
   TH.hot = new THREE.MeshNormalMaterial({ skinning: true, side: THREE.DoubleSide, flatShading: true });   // the pack's animated people are skinned (r128 skins only by the material's flag; a plain mesh ignores it); the pack's models need both faces; flat: the face's own normal, as some models carry none
   TH.hot.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace(/gl_FragColor = vec4\( packNormalToRGB\( normal \), opacity \);/, 'gl_FragColor = vec4( vec3( ' + TH.warm[0].toFixed(3) + ' + ' + TH.warm[1].toFixed(3) + ' * max( normal.z, 0.0 ) ), 1.0 );'); };
   TH.hot.customProgramCacheKey = () => 'th-hot';
@@ -74164,7 +74185,7 @@ function thInit() {
 }
 /* the main view in thermal; false: not now (the usual render draws it) */
 function thRender() {
-  if (vnvMode() !== 2) return false;
+  if (vnvMode() !== 2) { if (TH.rt && TH.rt.width > 1) TH.rt.setSize(1, 1); return false; }   // out of thermal its picture (tens of MB at the screen's size) is let go
   if (!TH.rt) thInit();
   renderer.getDrawingBufferSize(TH.sz);
   if (TH.rt.width !== TH.sz.x || TH.rt.height !== TH.sz.y) { TH.rt.setSize(TH.sz.x, TH.sz.y); TH.u.uRes.value.copy(TH.sz); }
@@ -74579,7 +74600,7 @@ WCAM.render = () => {
   if (!WCAM.w) return;
   if (WCAM.w.by !== S.my) { WCAM.w = null; return; }
   if (!WCAM.rt) {
-    WCAM.rt = new THREE.WebGLRenderTarget(WCAM.inset[0], WCAM.inset[1], { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true });
+    WCAM.rt = new THREE.WebGLRenderTarget(WCAM.inset[0], WCAM.inset[1], { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, stencilBuffer: true });   // 24-bit depth and the trenches' stencil, as TH.rt
     WCAM.cam = new THREE.PerspectiveCamera(62, 16 / 9, 1, 30000);
     WCAM.sc = new THREE.Scene(); WCAM.oc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     WCAM.sc.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: WCAM.rt.texture, depthTest: false, depthWrite: false })));
@@ -74640,10 +74661,10 @@ function stkScene() {
   if (STK.sc !== scene || STK.S !== S) { if (STK.g) kill(STK.g); STK.g = new THREE.Group(); scene.add(STK.g); STK.sc = scene; STK.S = S; }
   for (const c of S.craters || []) {
     if (c.m) continue;
-    const g = new THREE.Group(), y0 = hgt(c.x, c.z);
+    const g = new THREE.Group(), y0 = deckY(c.x, c.z);   // on what the scene draws (deckY), not on hgt's blend under it
     for (const [k, col, op, lift] of [[1.6, 0x3b352d, .55, .18], [1, 0x1f1b17, .9, .3]]) {
       const ge = new THREE.CircleGeometry(c.r * k, 22); ge.rotateX(-Math.PI / 2);
-      const P = ge.attributes.position; for (let i = 0; i < P.count; i++) P.setY(i, hgt(c.x + P.getX(i), c.z + P.getZ(i)) - y0 + lift);
+      const P = ge.attributes.position; for (let i = 0; i < P.count; i++) P.setY(i, deckY(c.x + P.getX(i), c.z + P.getZ(i)) - y0 + lift);
       P.needsUpdate = true; ge.computeVertexNormals();
       g.add(new THREE.Mesh(ge, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
     }
@@ -74803,7 +74824,7 @@ function xMark(x, z, r, c) {
     if (left < best) { best = left; s = m; }
   }
   if (!s) return;
-  const ge = s.geometry, P = ge.attributes.position.array, U = ge.attributes.uv.array, G = (x, z) => Math.max(gndY(x, z), hgt(x, z)), y0 = G(x, z), rot = Math.random() * TAU,   // G: the drawn ground, or a bridge's deck over it
+  const ge = s.geometry, P = ge.attributes.position.array, U = ge.attributes.uv.array, G = deckY, y0 = G(x, z), rot = Math.random() * TAU,   // G: the drawn ground, or a bridge's deck over it
     lift = .12 + R * .006, flat = R < 8;
   let gx = 0, gz = 0; if (flat) { gx = (G(x + R, z) - G(x - R, z)) / (2 * R); gz = (G(x, z + R) - G(x, z - R)) / (2 * R); }
   P[0] = 0; P[1] = lift; P[2] = 0; U[0] = .5; U[1] = .5;
@@ -76041,6 +76062,29 @@ let gHole = null;
    fallen bridge sank (S.brn, as br3Sink sinks them); gndY: the same, or the water over it */
 function meshH(x, z) { const M = S.brn, T = S.T; return meshT(T, x, z, M && M.size ? n => (M.has(n) ? M.get(n) : T.h[n]) : null); }   // where the trees, rocks and bushes stand (treeAt, lookObj): one whose drawn ground is under the river is drawn in it, not afloat
 const gndY = (x, z) => Math.max(S.T.WL, meshH(x, z));
+/* the top of what is walked on at x z as the scene draws it: the drawn ground (or a bridge's deck over it), a road's deck ROADH over its
+   ground (roadRibbon; down over the ribbon's shoulder) or a town's street DECK.st over it (cityScene). Where the marks on the ground lie: the
+   contact shadows, the scorches and the craters lay on the bare ground, 5 to 35 cm under the roads and streets, and vanished there (cf-texturas).
+   The streets by a grid of DECK.cell m made once a terrain */
+const DECK = { st: .3, cell: 64, T: null, g: null, w: 0 };
+function deckIdx(T) {
+  const C = DECK.cell, g = new Map(), w = DECK.w = CITY.plan.street * .36;
+  for (const l of T.lanes || []) for (let k = 1; k < l.length; k++) {
+    const a = l[k - 1], b = l[k];
+    for (let i = Math.floor((Math.min(a.x, b.x) - w) / C); i <= Math.floor((Math.max(a.x, b.x) + w) / C); i++) for (let j = Math.floor((Math.min(a.z, b.z) - w) / C); j <= Math.floor((Math.max(a.z, b.z) + w) / C); j++) {
+      const key = i * 65536 + j; let c = g.get(key); if (!c) g.set(key, c = []); c.push(a.x, a.z, b.x, b.z);
+    }
+  }
+  DECK.T = T; DECK.g = g;
+}
+function deckY(x, z) {
+  const T = S.T, g = Math.max(gndY(x, z), hgt(x, z)), e = roadEdge(T, x, z);
+  let y = e < 0 ? Math.max(g, roadG(T, x, z) + ROADH * clamp(-e, 0, 1)) : g;
+  if (DECK.T !== T) deckIdx(T);
+  const c = DECK.g.get(Math.floor(x / DECK.cell) * 65536 + Math.floor(z / DECK.cell));
+  if (c) for (let i = 0; i < c.length; i += 4) if (segDist(c[i], c[i + 1], c[i + 2], c[i + 3], x, z) < DECK.w) { y = Math.max(y, gndY(x, z) + DECK.st); break; }
+  return y;
+}
 function holeInit() {
   const lidA = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide, fog: false, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc,
     stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.ReplaceStencilOp });

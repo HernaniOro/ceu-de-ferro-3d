@@ -73737,10 +73737,11 @@ function envTex() {
 /* the ground under the water: the terrain mesh's heights as drawn (a fallen bridge's sunk crossing too), one texel a grid point, read
    point by point (nearest) so the water shader lays its own triangles over them; made again when the mesh's heights change (envBedSync) */
 function envBedTex() {
-  const p = ENV.terrain.geometry.attributes.position, n = envBedN(p), d = new Float32Array(n * n * 4);
-  for (let k = 0; k < n * n; k++) d[k * 4] = p.getY(k);
+  const red = typeof renderer !== 'undefined' && renderer && renderer.capabilities.isWebGL2, st = ENV.bedS = red ? 1 : 4;   // one channel where WebGL 2 has it (a quarter of the memory)
+  const p = ENV.terrain.geometry.attributes.position, n = envBedN(p), d = new Float32Array(n * n * st);
+  for (let k = 0; k < n * n; k++) d[k * st] = p.getY(k);
   if (ENV.bed) ENV.bed.dispose();
-  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.FloatType);
+  const t = new THREE.DataTexture(d, n, n, red ? THREE.RedFormat : THREE.RGBAFormat, THREE.FloatType);
   t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true;
   ENV.bedV = p.version;
   return (ENV.bed = t);
@@ -73750,8 +73751,8 @@ function envBedSync() {
   if (!ENV.water || !ENV.wu || !ENV.terrain) return;
   const p = ENV.terrain.geometry.attributes.position;
   if (p.version === ENV.bedV) return;
-  const d = ENV.bed.image.data, n = envBedN(p);
-  for (let k = 0; k < n * n; k++) d[k * 4] = p.getY(k);
+  const d = ENV.bed.image.data, n = envBedN(p), st = ENV.bedS || 4;
+  for (let k = 0; k < n * n; k++) d[k * st] = p.getY(k);
   ENV.bed.needsUpdate = true; ENV.bedV = p.version;
 }
 /* a cloud's puff: soft round edges broken by noise */

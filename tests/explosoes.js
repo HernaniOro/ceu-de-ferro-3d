@@ -111,6 +111,9 @@ console.log('-- what flies --');
   const f2 = fn('function xFrame2(');
   ok(/P\[j \+ 4\] \*= -\.32/.test(f2) && /P\[j \+ 13\] < 1/.test(f2), 'a chunk bounces once and settles');
   ok(/puff = \(g => \(x, y, z, k, s, vx, vy, vz, e\) => \{ g\(x, y, z, k, s, vx, vy, vz, e\);/.test(html), 'a round\'s hit keeps its puff and throws earth or sparks besides (xHit)');
+  ok(/sty: 'cine'/.test(html) && /cine: \{/.test(html), 'the look the captain chose, Cinema, is the default');
+  const sh = line('const XSHL = ');
+  ok(/a: \.22/.test(sh) && /pow\(1\.0 - c, 6\.0\)/.test(html) && !/pow\(1\.0 - abs\(dot\(normalize\(vN\), normalize\(vV\)\)\), 2\.5\)/.test(html), 'the shock shell is a faint thin rim, not the glass dome it stood as');
   ok(/XFX\.debN\[lv\]|F\.debN\[lv\]/.test(fn('function xInit2(')) && /debN: \[40, 120, 220\]/.test(html), 'the pools are sized by the quality, Baixa the least');
 }
 done();

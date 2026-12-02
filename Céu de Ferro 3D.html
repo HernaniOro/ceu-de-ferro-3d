@@ -74683,16 +74683,19 @@ const XFX = {
      flipbook (4 shapes x 4 ages, its side in px by quality) with the normals the sun lights; trail, how many of a burst's chunks trail smoke */
   deb: [3, 7, 12, 18, 26], debS: [.12, .22, .38, .55, .75], debN: [40, 120, 220], spk: [8, 14, 22, 30, 40], spkN: [60, 160, 300],
   gr: [0, .6, 1, 1.25, 1.5], grT: [0, .45, .6, .8, 1], grN: 6, atlas: [256, 512, 512], trail: [0, 0, 2, 3, 4],
-  sty: 'real', sc: null, S: null, lv: -1, t: 0, i: 0, p: null, err: 0
+  sty: 'cine', sc: null, S: null, lv: -1, t: 0, i: 0, p: null, err: 0
 };
 /* the look's direction (cf-explosoes 2), every count and time above scaled by it: fire (the fireball's size and count) and fireL (how long it
    burns before the smoke takes over), smoke and smL (the column's count and how long it lingers), debris, spark, flash (the light), veil (a
-   white flash over the screen for a burst close by, 0 none), shake (the ground's tremor), ring (the dust front) */
+   white flash over the screen for a burst close by, 0 none), shake (the ground's tremor), ring (the dust front). The captain chose cine
+   (2026-12-02, on the board of the three); real and leve stay for a later choice */
 const XSTY = {
   cine: { fire: 1.35, fireL: 1.2, smoke: 1.3, smL: 1.5, debris: 1.6, spark: 1.6, flash: 1.5, veil: .4, shake: 1.5, ring: 1.25 },
   real: { fire: 1, fireL: .85, smoke: 1.15, smL: 1.35, debris: 1, spark: 1, flash: 1, veil: .18, shake: 1, ring: 1 },
   leve: { fire: .9, fireL: .9, smoke: .8, smL: .9, debris: .4, spark: .6, flash: .8, veil: 0, shake: .7, ring: .7 } };
 const xSty = () => XSTY[XFX.sty] || XSTY.real;
+/* the shock shell (cf-explosoes 2): only its rim, thin (pow 6) and faint (a), gone in T[0] + T[1] x class s; it stood as a glass dome */
+const XSHL = { a: .22, T: [.22, .05] };
 const XST = 17;   // a particle's floats: x y z, vx vy vz, t, L, s0 s1 (its size from and to), k (its kind), g (gravity; < 0 rises), dr (drag), w (wind), gy (it dies under), sd, gh (the ground under its birth, for the soft edge)
 const XNR = 4, XNS = 20, XNV = 1 + XNR * XNS;   // a mark's disc: rings and sectors
 const xCls = r => { const c = XFX.cut; return r < c[0] ? 0 : r < c[1] ? 1 : r < c[2] ? 2 : r < c[3] ? 3 : 4; };
@@ -74794,7 +74797,7 @@ function xInit() {
   for (let i = 0; i < XFX.shells; i++) {
     const m = new THREE.Mesh(sg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { a: { value: 0 } },
       vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
-      fragmentShader: 'varying vec3 vN; varying vec3 vV; uniform float a; void main(){ float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.5); gl_FragColor = vec4(vec3(1.0, 0.96, 0.88), f * a); }' }));
+      fragmentShader: 'varying vec3 vN; varying vec3 vV; uniform float a; void main(){ float c = abs(dot(normalize(vN), normalize(vV))); float f = pow(1.0 - c, 6.0) * smoothstep(0.0, 0.08, c); gl_FragColor = vec4(vec3(1.0, 0.95, 0.85), f * a); }' }));
     m.visible = false; m.renderOrder = 4; m.userData = { t: 1, T: 1, r: 0, k: 0 }; g.add(m); XFX.H.push(m);
   }
   XFX.K = []; const tex = xTex(), idx = [];
@@ -74850,7 +74853,7 @@ function xBlast(x, y, z, r) {
     let l = F.L[0]; for (const o of F.L) if (o.userData.i0 * Math.max(0, 1 - o.userData.t / o.userData.L) < l.userData.i0 * Math.max(0, 1 - l.userData.t / l.userData.L)) l = o;
     l.position.set(x, y + r * .3 + 2, z); l.distance = r * 7 + 30; Object.assign(l.userData, { i0: F.light[c] * St.flash, t: 0, L: F.lightL[c] });
   }
-  if (F.shell[c] && d < 5000) { let h = F.H[0]; for (const o of F.H) if (o.userData.t / o.userData.T > h.userData.t / h.userData.T) h = o; h.position.set(x, gnd ? gy : y, z); Object.assign(h.userData, { t: 0, T: .5 + .1 * c, r, k: F.shell[c] }); }
+  if (F.shell[c] && d < 5000 && XSHL.a > 0) { let h = F.H[0]; for (const o of F.H) if (o.userData.t / o.userData.T > h.userData.t / h.userData.T) h = o; h.position.set(x, gnd ? gy : y, z); Object.assign(h.userData, { t: 0, T: XSHL.T[0] + XSHL.T[1] * c, r, k: F.shell[c] }); }
   if (F.burn[c] && gnd && !wet) { let e = F.E[0]; for (const o of F.E) if (!o.on || o.t / o.L > e.t / e.L) { e = o; if (!o.on) break; } Object.assign(e, { on: true, x, y: gy, z, r, t: 0, L: F.burn[c] * rand(.8, 1.2) }); }
   xBlast2(x, y, z, r, c, d, gnd, wet, gy, q);
   return true;
@@ -74962,7 +74965,7 @@ function xFrame() {
   for (const h of F.H) {
     const U = h.userData; if (U.t >= U.T) { h.visible = false; continue; }
     U.t += dt; const v = Math.min(1, U.t / U.T), s = U.r * (.15 + U.k * (1 - Math.pow(1 - v, 3)));
-    h.visible = true; h.scale.setScalar(s); h.material.uniforms.a.value = .55 * Math.pow(1 - v, 1.5);
+    h.visible = true; h.scale.setScalar(s); h.material.uniforms.a.value = XSHL.a * sstep(0, .08, v) * Math.pow(1 - v, 2.2);   // a faint, quick ripple (it stood as a glass dome)
   }
   if (dt > 0) xBurn(dt);
   xFrame2(dt);
@@ -75050,7 +75053,7 @@ function xBlast2(x, y, z, r, c, d, gnd, wet, gy, q) {
   }
   if (gnd && F.gr[c] && d < 3000) {
     let s = F.R[0]; for (const o of F.R) if (o.userData.t / o.userData.T > s.userData.t / s.userData.T) s = o;
-    s.position.set(x, (wet ? S.T.WL : gy) + .25 + r * .01, z); s.material.uniforms.c.value.setRGB(wet ? .85 : .62, wet ? .9 : .55, wet ? .93 : .43);
+    s.position.set(x, (wet ? S.T.WL : gy) + .6 + r * .01, z);   // over the grass, a low sheet of dust s.material.uniforms.c.value.setRGB(wet ? .85 : .62, wet ? .9 : .55, wet ? .93 : .43);
     Object.assign(s.userData, { t: 0, T: F.grT[c] * (.9 + .2 * Math.random()), r: r * F.gr[c] * St.ring });
   }
   if (St.veil > 0 && camera && d < r * 8) {   // the flash over the screen: by how near, how big and whether the eye faces it
@@ -75111,7 +75114,7 @@ function xFrame2(dt) {
   for (const r of F.R) {
     const U = r.userData; if (U.t >= U.T) { r.visible = false; continue; }
     U.t += dt; const v = Math.min(1, U.t / U.T), R = U.r * (.35 + 5.2 * (1 - (1 - v) * (1 - v)));
-    r.visible = true; r.scale.set(R, 1, R); r.material.uniforms.a.value = .5 * Math.pow(1 - v, 1.4) * F.u.amb.value;
+    r.visible = true; r.scale.set(R, 1, R); r.material.uniforms.a.value = .75 * Math.pow(1 - v, 1.3) * F.u.amb.value;
   }
   for (const l of F.L) { const U = l.userData, e = clamp(U.t / U.L, 0, 1); l.color.setRGB(1, .92 - .45 * e, .78 - .62 * e); }
   xShakeFrame(dt);

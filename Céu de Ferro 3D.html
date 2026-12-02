@@ -64637,6 +64637,11 @@ let gPlanes, gUnits, gWrecks, gDebris, gBombs, gMissiles, gFlares, gSup, gEco, g
 const MAXB = 700, MAXP = 5000, MAXPR = 2200;   // MAXPR: the sparks kept for the soldiers' specks and the smoke screens, drawn after the rounds' trails
 /* view state. mode: 0 chase, then the seats of the vehicle. hy hp head yaw and pitch, gl rl grey-out and red-out, sens mouse scale under zoom */
 const camSt = { mode: 0, init: false, zoom: 0, zt: 0, hy: 0, hp: 0, gl: 0, rl: 0, sens: 1, body: false, filter: '', scan: null, ex: 0, ey: 0, eye: { x: 0, y: 0, z: 0 } };
+/* the anisotropic filtering of the textures seen at a grazing look (the ground's details, walls, planes, nets): the graphics level's
+   (GFXQ aniso, at most the card's), set again on every one aniso() was given when the level changes (envApply); they were 4 on every level
+   and the ground's relief (ENV.nrm) 1 (cf-texturas) */
+const ANI = new Set(), anisoLv = () => (typeof GFXQ !== 'undefined' && renderer ? Math.min(GFXQ[GFX.lv].aniso, renderer.capabilities.getMaxAnisotropy()) : 4);
+const aniso = t => { ANI.add(t); t.anisotropy = anisoLv(); return t; };
 const mat = (c, o) => new THREE.MeshPhongMaterial(Object.assign({ color: c, flatShading: true, shininess: 6 }, o || {}));
 const cylX = (rBack, rFront, len, seg) => { const g = new THREE.CylinderGeometry(rFront, rBack, len, seg || 10); g.rotateZ(-Math.PI / 2); return g; };
 function kill(o) { o.traverse(c => { if (c.geometry && !c.geometry.userData.keep) c.geometry.dispose(); if (c.material && c.material.dispose) c.material.dispose(); }); if (o.parent) o.parent.remove(o); }
@@ -64658,8 +64663,8 @@ function glbModel(k) {
     const G = readGlb(u.buffer), marks = {}, parts = [];
     const tex = (i, fill) => {
       const c = document.createElement('canvas'); c.width = c.height = 1; const x = c.getContext('2d'); x.fillStyle = fill; x.fillRect(0, 0, 1, 1);
-      const t = new THREE.Texture(c), im = G.images[i], img = new Image(); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.needsUpdate = true;
-      img.onload = () => { t.image = img; t.needsUpdate = true; URL.revokeObjectURL(img.src); };
+      const t = new THREE.Texture(c), im = G.images[i], img = new Image(); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; aniso(t); t.needsUpdate = true;
+      img.onload = () => { t.image = img; t.needsUpdate = true; URL.revokeObjectURL(img.src); for (const b of [$('#planes'), $('#swapList')]) if (b && b._f) b._f.dirty = true; if (typeof ttKick === 'function') ttKick(); };   // the hangar's cards drawn before the picture came stayed flat grey: they are drawn again (cf-texturas)
       img.src = URL.createObjectURL(new Blob([im.bytes], { type: im.mime }));
       return t;
     };
@@ -64918,13 +64923,14 @@ syncScene = (g0 => dt => {
    over it; and a small one under each soldier and civilian within CSHAD.men m (long when he lies or is down). One instanced mesh for
    all of them, within CSHAD.far m of the eye; none where the quality draws the sun's real shadows (GFXQ shadow, Alta) ---------- */
 const CSHAD = { max: 640, far: 900, grow: [1.6, 2.1], lift: .14, alpha: .55, men: 160, man: [.5, .45], prone: [1.05, .42] };
-const CSH = { me: null, at: null, m: null, q: null, v: null, s: null, x: null, y: null, z: null };
+const CSH = { me: null, at: null, tex: null, m: null, q: null, v: null, s: null, x: null, y: null, z: null };
 function cshadMesh() {
   if (CSH.me && CSH.at === scene) return CSH.me;
+  if (CSH.me) { CSH.me.geometry.dispose(); CSH.me.material.dispose(); if (CSH.me.dispose) CSH.me.dispose(); }   // the last world's material, geometry and instances let go: they were kept every match (the texture is made once, CSH.tex)
   const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 4, 32, 32, 31);
   gr.addColorStop(0, 'rgba(0,0,0,' + CSHAD.alpha + ')'); gr.addColorStop(.6, 'rgba(0,0,0,' + CSHAD.alpha * .85 + ')'); gr.addColorStop(.85, 'rgba(0,0,0,' + CSHAD.alpha * .4 + ')'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
   const ge = new THREE.PlaneGeometry(1, 1); ge.rotateX(-Math.PI / 2);
-  const me = new THREE.InstancedMesh(ge, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), CSHAD.max);
+  const me = new THREE.InstancedMesh(ge, new THREE.MeshBasicMaterial({ map: CSH.tex || (CSH.tex = new THREE.CanvasTexture(c)), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), CSHAD.max);
   me.frustumCulled = false; me.count = 0; me.renderOrder = 1; scene.add(me);
   Object.assign(CSH, { me, at: scene, m: new THREE.Matrix4(), q: new THREE.Quaternion(), v: new THREE.Vector3(), s: new THREE.Vector3(), x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3() });
   return me;
@@ -65268,7 +65274,7 @@ function insigTex(k) {
   else if (k === 'raf') { disc(30, '#283a66'); disc(19, '#efefe8'); disc(11, '#a8232a'); }
   else if (k === 'us') { g.fillStyle = '#20356b'; g.fillRect(6, 19, 116, 26); g.fillStyle = '#efefe8'; g.fillRect(10, 23, 108, 18); disc(30, '#20356b'); star(27, '#efefe8'); }
   else if (k === 'ru') { star(31, '#efefe8'); star(29, '#a8232a'); star(22, '#efefe8'); star(19, '#b8262c'); }
-  const t = new THREE.CanvasTexture(cv); t.anisotropy = 4;
+  const t = aniso(new THREE.CanvasTexture(cv));
   return (INSIG.tex[k] = { t, ar: w / 64 });
 }
 /* two quads, over and under (y up and down), w along the span, h along the chord */
@@ -65471,10 +65477,10 @@ function bushTex() {
   const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); let sd = 5; const r = () => (sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0) / 4294967296;
   x.fillStyle = '#868686'; x.fillRect(0, 0, 128, 128);
   for (let i = 0; i < 900; i++) {
-    const px = r() * 128, py = r() * 128, l = 150 + r() * 105 | 0;
-    for (const [dx, dy] of [[0, 0], [128, 0], [-128, 0], [0, 128], [0, -128]]) { x.save(); x.translate(px + dx, py + dy); x.rotate(r() * 6.28); x.fillStyle = 'rgb(' + l + ',' + l + ',' + l + ')'; x.beginPath(); x.ellipse(0, 0, 3.2 + 2 * r(), 1.6 + r(), 0, 0, 6.283); x.fill(); x.restore(); }
+    const px = r() * 128, py = r() * 128, l = 150 + r() * 105 | 0, a = r() * 6.28, ea = 3.2 + 2 * r(), eb = 1.6 + r();   // the same leaf at each copy across the edges, the corners too (a new one each copy left seams where the texture repeats)
+    for (const dx of [-128, 0, 128]) for (const dy of [-128, 0, 128]) { x.save(); x.translate(px + dx, py + dy); x.rotate(a); x.fillStyle = 'rgb(' + l + ',' + l + ',' + l + ')'; x.beginPath(); x.ellipse(0, 0, ea, eb, 0, 0, 6.283); x.fill(); x.restore(); }
   }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2); t.anisotropy = 4;
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2); aniso(t);
   return (BUSHL.tex = t);
 }
 const bushMat = hex => mat(hex, { vertexColors: true, flatShading: false, map: bushTex() });
@@ -65892,11 +65898,26 @@ function vegAtlas() {
   for (let x = 0; x < 512; x += 2) { g.fillStyle = hsl(28, 22 + 10 * r(), 16 + 14 * r()); g.fillRect(x, 448, 2, 64); }
   for (let i = 0; i < 400; i++) { g.fillStyle = 'rgba(20,14,8,.35)'; g.fillRect(r() * 512, 448 + r() * 64, 1 + r() * 2, 6 + r() * 20); }
   for (let x = 512; x < 1024; x += 4) for (let y = 448; y < 512; y += 4) { g.fillStyle = hsl(100 + 15 * r(), 30, 10 + 8 * r()); g.fillRect(x, y, 4, 4); }
-  const t = new THREE.CanvasTexture(c); t.anisotropy = 4;
-  return (VS.atlas = t);
+  return (VS.atlas = aniso(vegBleed(g.getImageData(0, 0, 1024, 512))));
+}
+/* the atlas as the cards read it: a canvas keeps a clear texel black (its colours are premultiplied), and the mipmaps and the filtering mixed
+   that black into the needles' and leaves' edges, darker the farther (a dark rim on every card, and baked into the impostors). Here each
+   clear texel takes the mean colour of the opaque ones in its half (the frond's, the leaves'), the rows turned as a canvas texture is
+   (flipY), in a DataTexture that keeps them as they are (cf-texturas) */
+function vegBleed(im) {
+  const W = im.width, H = im.height, d = im.data, o = new Uint8Array(W * H * 4), m = [[0, 0, 0, 0], [0, 0, 0, 0]];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = (y * W + x) * 4; if (d[k + 3] > 200) { const q = m[x < W / 2 ? 0 : 1]; q[0] += d[k]; q[1] += d[k + 1]; q[2] += d[k + 2]; q[3]++; } }
+  for (const q of m) for (let e = 0; e < 3; e++) q[e] = q[3] ? q[e] / q[3] : 40;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const k = (y * W + x) * 4, j = ((H - 1 - y) * W + x) * 4, q = m[x < W / 2 ? 0 : 1];
+    if (d[k + 3] < 16) { o[j] = q[0]; o[j + 1] = q[1]; o[j + 2] = q[2]; o[j + 3] = d[k + 3]; } else for (let e = 0; e < 4; e++) o[j + e] = d[k + e];
+  }
+  const t = new THREE.DataTexture(o, W, H, THREE.RGBAFormat);
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
 }
 /* the regions of the atlas, as [u0, v0, u1, v1] (v up) */
-const VUV = { frond: [0, 1 - 448 / 512, .5, 1], leaf: [.5, 1 - 448 / 512, 1, 1], bark: [0, 0, .5, 64 / 512], dark: [.5, 0, 1, 64 / 512] };
+const VUV = { frond: [0, 1 - 436 / 512, .5, 1], leaf: [.5, 1 - 436 / 512, 1, 1], bark: [0, 0, .5, 60 / 512], dark: [.5, 0, 1, 60 / 512] };   // 12 and 4 px off the edge between them: the bark's and the dark foliage's opaque strip bled into the cards' edges at a distance
 /* a tree's geometry, in the frame of the old cone (28 high, its foot 2 under the ground, so treeAt() stands and fells it as before):
    kind 0 a conifer, 1 a broadleaf; lod 0 full, 1 a few large cards round the same dark core. Attributes: position, normal (round the crown, so that it is lit as a
    volume), uv into the atlas, color (darker inside and below) */
@@ -66058,7 +66079,8 @@ function vegImpMat(tex) {
   return m;
 }
 /* the pictures of the impostors, drawn once: each kind from the side (upper half of the texture) and from above (lower half), its left
-   half the conifer and its right half the broadleaf */
+   half the conifer and its right half the broadleaf. The view from above is 19 by 27 m as the quad it is drawn on (it was 19 by 19: the
+   crowns seen from high up were stretched 1.4 times toward the eye, cf-texturas) */
 function vegBake(geos) {
   if (VS.imp) return VS.imp;
   const rt = new THREE.WebGLRenderTarget(512, 1024, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true });
@@ -66072,7 +66094,7 @@ function vegBake(geos) {
     sc.add(me);
     rt.viewport.set(k * 256, 512, 256, 512); rt.scissor.copy(rt.viewport); cam.left = -9.5; cam.right = 9.5; cam.top = 15; cam.bottom = -12; cam.position.set(0, 0, 20); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix();
     renderer.setRenderTarget(rt); renderer.render(sc, cam);
-    rt.viewport.set(k * 256, 0, 256, 512); rt.scissor.copy(rt.viewport); cam.top = 9.5; cam.bottom = -9.5; cam.position.set(0, 30, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); cam.up.set(0, 1, 0); cam.updateProjectionMatrix();
+    rt.viewport.set(k * 256, 0, 256, 512); rt.scissor.copy(rt.viewport); cam.top = 13.5; cam.bottom = -13.5; cam.position.set(0, 30, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0); cam.up.set(0, 1, 0); cam.updateProjectionMatrix();
     renderer.setRenderTarget(rt); renderer.render(sc, cam);
     sc.remove(me);
   });
@@ -67356,7 +67378,7 @@ function cityTex() {
   const flat = (c, col, lines) => { const x = c * P, y = 5 * P; g.fillStyle = col; g.fillRect(x, y, P, P); g.strokeStyle = 'rgba(30,24,18,.3)'; g.lineWidth = 1; g.beginPath(); for (let k = 0; k < lines; k++) { g.moveTo(x, y + k * P / lines + .5); g.lineTo(x + P, y + k * P / lines + .5); } g.stroke(); for (let k = 0; k < 30; k++) { g.fillStyle = 'rgba(40,32,24,' + (.04 + rnd() * .07) + ')'; g.fillRect(x + rnd() * P, y + rnd() * P, 3 + rnd() * 12, 2 + rnd() * 5); } };
   flat(0, '#e6e2da', 8); flat(1, '#e6e2da', 8); crack(1, 5, 6); flat(2, '#e8e2dc', 10); flat(3, '#dcdcd8', 2); flat(5, '#e2e0da', 3); flat(7, '#ffffff', 0);
   { const x = 4 * P, y = 5 * P; g.fillStyle = '#d6d2ca'; g.fillRect(x, y, P, P); for (let k = 0; k < 70; k++) { const s = 6 + rnd() * 18; g.fillStyle = 'rgba(' + [60, 110, 150, 200][k % 4] + ',' + [56, 104, 144, 194][k % 4] + ',' + [50, 96, 136, 186][k % 4] + ',.8)'; g.save(); g.translate(x + rnd() * P, y + rnd() * P); g.rotate(rnd() * 3); g.fillRect(-s / 2, -s / 3, s, s * .66); g.restore(); } }
-  const t = new THREE.CanvasTexture(cv); t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return (cityTexC = t);
+  const t = aniso(new THREE.CanvasTexture(cv)); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return (cityTexC = t);
 }
 /* the tile an element shows: [column, row] of the atlas; 6 5 is nothing. Codes: 0 a wall, 11 the inner face of an outer one (plastered
    inside masonry), 1 a floor, 2 a roof, 3 rubble, 4 a step, 5 a plain wall, 6 a flat roof, 7 a pillar, 12 a detail in its colour while the
@@ -73951,7 +73973,7 @@ function envApply() {
   const Q = GFXQ[GFX.lv], T = S.T, P = PAL[S.era], E = S.E, L = ENVL;
   ENV.at = scene; ENV.terrain = ENV.water = ENV.cloud = ENV.sh = null; ENV.wet = ENV.wt = undefined; ENV.c = ENV.c || { a: new THREE.Color(), b: new THREE.Color(), v: new THREE.Vector3() };
   ENVU.fp.x = 1 / L.H; ENVU.fp.y = T.WL; ENVU.fp.z = L.k; ENVU.fp.w = 1;
-  const tex = envTex(); tex.anisotropy = Math.min(Q.aniso, renderer.capabilities.getMaxAnisotropy()); tex.needsUpdate = true;
+  const tex = envTex(), an = anisoLv(); for (const t of [tex, ENV.nrm, ...ANI]) if (t.anisotropy !== an) { t.anisotropy = an; t.needsUpdate = true; }   // the level's anisotropy on the ground's colour and relief and on every aniso() texture (sent again only when it changed)
   ENV.tu = { tEnv: { value: tex }, tEnvN: { value: ENV.nrm }, uSand: { value: envCol(L.sand) }, uSnow: { value: envCol(L.snow) }, uRock: { value: envCol(L.rock) }, uSoil: { value: envCol(L.soil) }, uBump: { value: L.bump }, uSat: { value: L.sat }, uTone: { value: L.tone }, uWL: { value: T.WL }, uWet: { value: 0 } };
   const clouds = [];
   scene.traverse(o => {
@@ -78001,12 +78023,13 @@ postBoxes = (g => (f, box, p, st) => {
 function camTex(look) {
   const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N;
   const g = cv.getContext('2d'), P = CAMV.pal[look] || CAMV.pal.m0, R = rngOf(look === 'ww2' ? 44 : look === 'm0' ? 45 : look === 'm1' ? 46 : 47), col = i => '#' + P[i % P.length].toString(16).padStart(6, '0');
-  const wrap = (x, y, fn) => { for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) if (Math.abs(x + ox - N / 2) < N * .75 && Math.abs(y + oy - N / 2) < N * .75) { g.save(); g.translate(x + ox, y + oy); fn(); g.restore(); } };
+  const wrap = (x, y, fn) => {   // fn draws the same at each copy (its random values taken before): a copy drawn anew across an edge left a seam where the net repeats
+    for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) if (Math.abs(x + ox - N / 2) < N * .75 && Math.abs(y + oy - N / 2) < N * .75) { g.save(); g.translate(x + ox, y + oy); fn(); g.restore(); } };
   g.strokeStyle = look === 'ww2' ? '#4a3d28' : '#26281e'; g.lineWidth = look === 'ww2' ? 2.2 : 1.4;   // the net's string
   for (let i = -N; i <= N * 2; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + N, N); g.moveTo(i, N); g.lineTo(i + N, 0); g.stroke(); }
   if (look === 'ww2') {
-    for (let n = 0; n < 34; n++) { const x = R() * N, y = R() * N, w = 18 + R() * 30, d = 10 + R() * 18, a = R() * Math.PI, c = col(n); wrap(x, y, () => { g.rotate(a); g.fillStyle = c; g.beginPath(); g.moveTo(-w / 2, -d / 2); g.lineTo(w / 2, -d / 2 + R() * 4); g.lineTo(w / 2 - R() * 4, d / 2); g.lineTo(-w / 2 + R() * 4, d / 2); g.fill(); }); }   // hessian
-    for (let n = 0; n < 120; n++) { const x = R() * N, y = R() * N, l = 16 + R() * 26, a = R() * Math.PI, c = col(n + 2); wrap(x, y, () => { g.rotate(a); g.fillStyle = c; g.fillRect(-l / 2, -2, l, 4 + R() * 2); }); }   // strips of cloth
+    for (let n = 0; n < 34; n++) { const x = R() * N, y = R() * N, w = 18 + R() * 30, d = 10 + R() * 18, a = R() * Math.PI, c = col(n), j0 = R() * 4, j1 = R() * 4, j2 = R() * 4; wrap(x, y, () => { g.rotate(a); g.fillStyle = c; g.beginPath(); g.moveTo(-w / 2, -d / 2); g.lineTo(w / 2, -d / 2 + j0); g.lineTo(w / 2 - j1, d / 2); g.lineTo(-w / 2 + j2, d / 2); g.fill(); }); }   // hessian
+    for (let n = 0; n < 120; n++) { const x = R() * N, y = R() * N, l = 16 + R() * 26, a = R() * Math.PI, c = col(n + 2), h = 4 + R() * 2; wrap(x, y, () => { g.rotate(a); g.fillStyle = c; g.fillRect(-l / 2, -2, l, h); }); }   // strips of cloth
   } else if (look === 'm2') {
     for (let n = 0; n < 26; n++) { const x = R() * N, y = R() * N, w = 26 + R() * 34, d = 14 + R() * 20, a = R() * Math.PI, c = col(n); wrap(x, y, () => { g.rotate(a); g.fillStyle = c; g.fillRect(-w / 2, -d / 2, w, d); }); }   // tarp
     for (let n = 0; n < 90; n++) { const x = R() * N, y = R() * N, l = 20 + R() * 30, a = R() * Math.PI, c = col(n + 1); wrap(x, y, () => { g.rotate(a); g.fillStyle = c; g.beginPath(); g.moveTo(-l / 2, 0); g.lineTo(0, -3); g.lineTo(l / 2, 0); g.lineTo(0, 4); g.fill(); }); }   // rags
@@ -78023,7 +78046,7 @@ function camTex(look) {
       });
     }
   }
-  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
+  const t = aniso(new THREE.CanvasTexture(cv)); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 function rngOf(n) { let s = n >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 /* the canopy of a net of kind k, in metres round its middle at the ground: the tent, then the skirt */

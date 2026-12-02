@@ -1,0 +1,88 @@
+'use strict';
+/* the textures as the scene draws them (cf-texturas): the marks on the ground lie on what is walked on (deckY: a road's deck, a town's street,
+   the drawn ground), the tree atlas's clear texels carry the foliage's colour (a canvas kept them black and the mipmaps darkened every card's
+   edge), the views drawn into a target have 24-bit depth and a stencil, the road classes are a depth step apart where they cross, the
+   runway's markings are offset, every grazing texture follows the level's anisotropy, the look (LOOKV) and its tone curve. The blocks live
+   in the 3D part of the page, which the harness does not load, so they run here on their own with the few names they use stubbed */
+const fs = require('fs'), vm = require('vm'), H = require('./harness'), { ok, done } = H;
+const html = fs.readFileSync(H.PAGE, 'utf8');
+console.log('page: ' + H.PAGE);
+const cut = (a, b) => { const i = html.indexOf(a), j = html.indexOf(b, i + a.length); return i < 0 || j < 0 ? null : html.slice(i, j); };
+if (html.indexOf('function deckY(') < 0) { console.log('no deckY: a page before cf-texturas'); process.exit(0); }
+
+console.log('-- the marks on the ground lie on what is walked on (deckY) --');
+{
+  const src = cut('const DECK = {', '\nfunction holeInit');
+  /* a flat ground at 50, a road along z = 0 (its ribbon 8 m half-wide and its shoulder to 9.2 m), a street along x = 500 in a town */
+  const ctx = vm.createContext({ Math, Map, ROADH: .35, CITY: { plan: { street: 16 } }, clamp: (v, a, b) => Math.min(b, Math.max(a, v)),
+    segDist(ax, az, bx, bz, x, z) { const ex = bx - ax, ez = bz - az, t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez))); return Math.hypot(x - ax - ex * t, z - az - ez * t); },
+    gndY: () => 50, hgt: () => 49.8, roadG: () => 50, roadEdge: (T, x, z) => Math.abs(z) - 9.2,
+    S: { T: { lanes: [[{ x: 500, z: 100 }, { x: 500, z: 400 }]] } } });
+  vm.runInContext(src + '\n;globalThis.$ = s => eval(s);', ctx, { filename: 'deck.js' });
+  const deckY = ctx.$('deckY');
+  ok(Math.abs(deckY(100, 0) - 50.35) < 1e-9, 'on a road: its deck, ROADH over the ground (' + deckY(100, 0).toFixed(2) + ')');
+  ok(deckY(100, -8.6) > 50 && deckY(100, -8.6) < 50.35, 'on its shoulder: between the deck and the ground');
+  ok(deckY(100, 30) === 50, 'in the grass beside it: the drawn ground');
+  ok(Math.abs(deckY(503, 250) - 50.3) < 1e-9 && deckY(510, 250) === 50, 'on a town\'s street: .3 over the ground; past its edge, the ground');
+  const sc = html.slice(html.indexOf('/* ---------- 3D scene'));
+  ok(/y0 = Math\.max\(deckY\(x, z\), \(yf \+ yb\) \/ 2/.test(sc), 'the contact shadows under vehicles and soldiers lie on it');
+  ok(/G = deckY, y0 = G\(x, z\)/.test(sc), 'the scorches of the explosions too');
+  ok(/y0 = deckY\(c\.x, c\.z\)/.test(sc) && /P\.setY\(i, deckY\(c\.x \+ P\.getX\(i\)/.test(sc), 'and the strategic strike\'s craters, point by point');
+}
+
+console.log('-- the tree atlas: clear texels carry the foliage\'s colour --');
+{
+  const src = cut('function vegBleed(im) {', '\n}\n') + '\n}';
+  class DataTexture { constructor(d, w, h) { this.image = { data: d, width: w, height: h }; } }
+  const ctx = vm.createContext({ Math, Uint8Array, THREE: { DataTexture, RGBAFormat: 1023, LinearFilter: 1006, LinearMipmapLinearFilter: 1008 } });
+  vm.runInContext(src + '\n;globalThis.$ = s => eval(s);', ctx, { filename: 'bleed.js' });
+  /* 4 x 2: the left half a frond (one green texel, one clear), the right half leaves (one olive texel, one clear); the bottom row opaque bark */
+  const W = 4, Hh = 2, d = new Uint8Array(W * Hh * 4), set = (x, y, c) => d.set(c, (y * W + x) * 4);
+  set(0, 0, [20, 90, 30, 255]); set(1, 0, [0, 0, 0, 0]); set(2, 0, [80, 90, 20, 255]); set(3, 0, [0, 0, 0, 0]);
+  for (let x = 0; x < 4; x++) set(x, 1, [60, 40, 20, 255]);
+  const t = ctx.$('vegBleed')({ width: W, height: Hh, data: d }), o = t.image.data, at = (x, y) => [...o.slice((y * W + x) * 4, (y * W + x) * 4 + 4)];
+  ok(at(1, 1)[3] === 0 && at(1, 1)[1] > 40, 'a clear texel of the frond keeps alpha 0 and takes the half\'s mean colour (' + at(1, 1).join(',') + '), not black');
+  ok(at(3, 1)[3] === 0 && at(3, 1)[0] > 40, 'and one of the leaves the leaves\' half\'s');
+  ok(at(0, 1).join() === '20,90,30,255' && at(0, 0).join() === '60,40,20,255', 'the rows turned as a canvas texture is (the canvas\'s top at the texture\'s top)');
+  ok(t.minFilter === 1008 && t.generateMipmaps === true && t.magFilter === 1006, 'filtered and mipmapped as the canvas texture was');
+  const v = (html.match(/const VUV = \{ frond: \[0, 1 - (\d+) \/ 512, \.5, 1\], leaf: \[\.5, 1 - \d+ \/ 512, 1, 1\], bark: \[0, 0, \.5, (\d+) \/ 512\]/) || []).slice(1).map(Number);
+  ok(v.length === 2 && v[0] <= 440 && v[1] <= 60, 'the cards\' regions stand off the edge between the foliage and the bark strip (at 448): ' + v.join(', '));
+  ok(/return \(VS\.atlas = aniso\(vegBleed\(g\.getImageData/.test(html), 'and the atlas the trees and their impostors read is that one');
+}
+
+console.log('-- depth: the target views, the roads where they cross, the runway --');
+{
+  const rts = [...html.matchAll(/(TH\.rt|WCAM\.rt) = new THREE\.WebGLRenderTarget\([^;]*\{([^}]*)\}/g)];
+  ok(rts.length === 2 && rts.every(m => /depthBuffer: true, stencilBuffer: true/.test(m[2])), 'the thermal and the weapon camera\'s targets ask for a stencil, so 24-bit depth (three.js r128 gives a depth-only one 16 bits) and the trenches\' lid works there');
+  ok(/if \(vnvMode\(\) !== 2\) \{ if \(TH\.rt && TH\.rt\.width > 1\) TH\.rt\.setSize\(1, 1\)/.test(html), 'out of thermal its picture is let go');
+  const off = (html.match(/off: \[(-?[\d.]+), (-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\],/) || []).slice(1).map(Number);
+  ok(off.length === 4 && off.every((o, i) => !i || off[i - 1] <= o - 1), 'each road class a whole depth step over the next where they cross: ' + off.join(', '));
+  ok(/add\(vkGeo\(L\), mat\(AFL\.mark, \{ polygonOffset: true/.test(html), 'the runway\'s markings are offset over it');
+}
+
+console.log('-- anisotropy follows the level --');
+{
+  ok(!/anisotropy = 4/.test(html), 'no texture is fixed at 4');
+  ok(/for \(const t of \[tex, ENV\.nrm, \.\.\.ANI\]\) if \(t\.anisotropy !== an\)/.test(html), 'the level sets it on the ground\'s colour and relief and every aniso() texture, sent again only when it changed');
+  for (const [what, re] of [['the planes\' textures', /t\.flipY = false; t\.wrapS = t\.wrapT = THREE\.RepeatWrapping; aniso\(t\)/], ['the city atlas', /const t = aniso\(new THREE\.CanvasTexture\(cv\)\); t\.generateMipmaps = true/], ['the bushes', /t\.repeat\.set\(2, 2\); aniso\(t\)/]])
+    ok(re.test(html), what + ' are registered');
+}
+
+console.log('-- the look (LOOKV) and its tone curve --');
+{
+  const a = html.indexOf('/* the look over every level (cf-texturas)'), b = html.indexOf('const ENVL = {');
+  for (const [q, want] of [['', 0], ['?visual=1', 1], ['?visual=2', 2], ['?visual=7', 2]]) {
+    const ctx = vm.createContext({ clamp: (v, lo, hi) => Math.min(hi, Math.max(lo, v)), location: { search: q }, localStorage: { getItem: () => null } });
+    vm.runInContext(html.slice(a, html.indexOf('\n', html.indexOf('try { const m = typeof location', a))) + '\n;globalThis.$ = s => eval(s);', ctx, { filename: 'look.js' });
+    ok(ctx.$('LOOKV.k') === want, (q || 'no ?visual=') + ': look ' + want);
+  }
+  ok(a > 0 && a < b, 'the look sits in the graphics block');
+  ok(/vec3 CustomToneMapping\( vec3 color \) \{\n\tvec3 l = pow\( max\( color, 0\.0 \), vec3\( 2\.2 \) \) \* toneMappingExposure;/.test(html), 'the tone curve replaces three.js\'s empty CustomToneMapping');
+  /* the curve in JS: black stays black, it rises everywhere, white rolls off below 1, the midtones open */
+  const tm = c => { let l = Math.pow(c, 2.2); l = Math.min(1, (l * (2.51 * l + .03)) / (l * (2.43 * l + .59) + .14)); return Math.pow(l, 1 / 2.2); };
+  let up = true; for (let c = .01; c <= 1.5; c += .01) if (tm(c) < tm(c - .01)) up = false;
+  ok(tm(0) < .01 && up && tm(1) < 1 && tm(1.5) < 1 && tm(.5) > .5 && tm(.15) < .15, 'it rises from black, rolls off below 1 (1 to ' + tm(1).toFixed(2) + ', 1.5 to ' + tm(1.5).toFixed(2) + '), opens the midtones (.5 to ' + tm(.5).toFixed(2) + ') and deepens the shadows (.15 to ' + tm(.15).toFixed(2) + ')');
+  ok(/renderer\.toneMapping = LOOKV\.k \? THREE\.CustomToneMapping : THREE\.NoToneMapping/.test(html), 'the renderer takes it with the look, before the first frame (envApply)');
+  ok(/#include <tonemapping_fragment>\n\t#include <fog_fragment>/.test(cut('const ENV_WATER_F = `', '`;') || ''), 'the water is toned as the ground it meets');
+}
+done();

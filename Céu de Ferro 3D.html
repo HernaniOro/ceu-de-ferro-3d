@@ -74124,6 +74124,19 @@ skyScene = (g => () => {
 })(skyScene);
 /* the renderer's pixels: the level's most per CSS pixel */
 resize = (g => () => { g(); const d = Math.min(dpr, GFXQ[GFX.lv].dpr); if (renderer && d !== renderer.getPixelRatio()) { renderer.setPixelRatio(d); renderer.setSize(cw, ch, false); } })(resize);
+/* a lost WebGL context (the video card's driver reset the drawing: too much for it at this level, or the system took it back): three.js
+   then draws nothing and every shader fails with an empty log, the screen black for the rest of the match. The page asks the browser to give
+   the context back (preventDefault) and, when it does, drops the graphics one level (kept, so the next world and the next visit start
+   there), builds the world again and tells the player (cf-texturas: on Alta an RTX 4060 under ANGLE Vulkan drew nothing) */
+function gfxLost(el) {
+  if (!el || el.__gfxLost) return; el.__gfxLost = true;
+  el.addEventListener('webglcontextlost', e => { e.preventDefault(); GFX.lost = (GFX.lost || 0) + 1; });
+  el.addEventListener('webglcontextrestored', () => {
+    if (GFX.lv > 0) gfxSet(GFX.lv - 1);
+    if (playMode !== 'demo' && S) { buildWorld(); S.banner = { text: 'Gráficos reduzidos', sub: 'A placa de vídeo reiniciou o desenho; a qualidade baixou para ' + GFXQ[GFX.lv].nm, life: 6 }; }
+  });
+}
+if (typeof boot === 'function') boot = (g => () => { g(); if (renderer) gfxLost(renderer.domElement); })(boot);
 /* the hangar: the quality, next to the weather; a change builds the world behind the hangar again */
 function gfxSet(q) {
   const lv = typeof q === 'number' ? q : GFXQ.findIndex(g => g.k === q);

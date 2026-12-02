@@ -85,4 +85,22 @@ console.log('-- the look (LOOKV) and its tone curve --');
   ok(/renderer\.toneMapping = LOOKV\.k \? THREE\.CustomToneMapping : THREE\.NoToneMapping/.test(html), 'the renderer takes it with the look, before the first frame (envApply)');
   ok(/#include <tonemapping_fragment>\n\t#include <fog_fragment>/.test(cut('const ENV_WATER_F = `', '`;') || ''), 'the water is toned as the ground it meets');
 }
+console.log('-- a lost WebGL context: asked back, one level down, the world built again --');
+{
+  const a = html.indexOf('/* ---------- graphics quality'), b = html.indexOf('/* the HUD: the hour, the light and the weather');
+  const store = new Map([['ceu-de-ferro-3d-graficos', 'alta']]), built = [], demos = [];
+  const ctx = vm.createContext({ console, localStorage: { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) },
+    document: { querySelectorAll: () => [] }, clamp: (v, lo, hi) => Math.min(hi, Math.max(lo, v)), rand: (lo, hi) => lo + Math.random() * (hi - lo),
+    sky3Init() {}, buildWorld: () => built.push(1), skyScene() {}, resize() {}, ready: true, playMode: 'play', startDemo: () => demos.push(1), S: {} });
+  vm.runInContext(html.slice(a, b) + '\n;globalThis.$ = s => eval(s);', ctx, { filename: 'gfx-lost.js' });
+  ctx.$('envApply = () => {}');   // buildWorld's look (envApply) needs the scene: here only that the world is built again
+  const ev = {}, el = { addEventListener: (k, f) => (ev[k] = f) };
+  ctx.$('gfxLost')(el);
+  let prevented = false; ev.webglcontextlost && ev.webglcontextlost({ preventDefault: () => (prevented = true) });
+  ok(ctx.$('GFX.lv') === 2 && prevented, 'lost: the page asks for the context back (preventDefault) and changes nothing yet');
+  ev.webglcontextrestored && ev.webglcontextrestored();
+  ok(ctx.$('GFX.lv') === 1 && store.get('ceu-de-ferro-3d-graficos') === 'media', 'given back: the graphics one level down (Alta to Média), kept for the next visit');
+  ok(built.length === 1 && /Gráficos reduzidos/.test(ctx.$('S.banner.text')), 'in a match the world is built again and the player told: "' + ctx.$('S.banner.text') + '"');
+  ok(/if \(typeof boot === 'function'\) boot = \(g => \(\) => \{ g\(\); if \(renderer\) gfxLost\(renderer\.domElement\); \}\)\(boot\);/.test(html), 'the page\'s canvas is watched from boot');
+}
 done();

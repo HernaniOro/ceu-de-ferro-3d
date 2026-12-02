@@ -74,6 +74,7 @@ console.log('-- the wiring: one shake, delayed; every view; the comfort option k
 {
   const bf = html.slice(html.indexOf('blastFx = (g => (x, y, z, r) =>'), html.indexOf('\n', html.indexOf('blastFx = (g => (x, y, z, r) =>')));
   ok(/S\.shake = s0; xShakeAdd\(x, y, z, r\);/.test(bf), 'the burst\'s immediate S.shake is taken back and queued for its arrival');
+  ok(/own = fx\.blast === XFX\.fb/.test(bf) && /fx\.blast = XFX\.fb = /.test(html), 'only for a burst the view draws: the nuke hushes fx.blast for its rings and shakes by its own front');
   const uc = fn('function updateCamera(dt) {');
   ok(/xShakeCam\(p, seat\);\n  camera\.updateProjectionMatrix\(\)/.test(uc), 'every view shakes, after the eye is placed (on foot from the eye as well)');
   ok((uc.match(/XSH\.on \? 0 : S\.shake/g) || []).length === 3, 'the old random jumps by S.shake are off (third person, a seat, a cockpit)');

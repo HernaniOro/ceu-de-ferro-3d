@@ -74680,7 +74680,7 @@ const XFX = {
   hurt: [.5, .25], wreck: 22, bld: 45, near: 2500,
   /* cf-explosoes 2: deb, chunks of earth or rubble that tumble, bounce once and settle (a pool of debN by quality, lit as the world); spk, sparks
      drawn as streaks along their flight (spkN); gr, the dust front that runs over the ground (a ring, grT s; grN of them); atlas, the smoke's
-     flipbook (4 shapes x 4 ages, its side in px by quality) with the normals the sun lights; soft, m over which a sprite fades into the ground */
+     flipbook (4 shapes x 4 ages, its side in px by quality) with the normals the sun lights; trail, how many of a burst's chunks trail smoke */
   deb: [3, 7, 12, 18, 26], debS: [.12, .22, .38, .55, .75], debN: [40, 120, 220], spk: [8, 14, 22, 30, 40], spkN: [60, 160, 300],
   gr: [0, .6, 1, 1.25, 1.5], grT: [0, .45, .6, .8, 1], grN: 6, atlas: [256, 512, 512], trail: [0, 0, 2, 3, 4],
   sty: 'real', sc: null, S: null, lv: -1, t: 0, i: 0, p: null, err: 0
@@ -75157,10 +75157,11 @@ function xShakeCam(p, seat) {
   cp.x += mv * n(1.1, 2) + (kk ? H.kv.x * kk : 0); cp.y += mv * .7 * n(1.05, 5) + (kk ? Math.max(0, H.kv.y) * kk : 0); cp.z += mv * n(.97, 9) + (kk ? H.kv.z * kk : 0);
   camera.rotateX(H.rot[0] * t2 * n(1, 1.3) + kick * cf * H.kick[1]); camera.rotateY(H.rot[1] * t2 * n(.93, 4.1)); camera.rotateZ(H.rot[2] * t2 * n(.81, 7.7));
 }
-blastFx = (g => (x, y, z, r) => { const s0 = S.shake; g(x, y, z, r); if (XSH.on && S.shake !== s0) { S.shake = s0; xShakeAdd(x, y, z, r); } })(blastFx);
+/* only a burst the view draws (not one inside the nuke, which hushes fx.blast and shakes by its own front) */
+blastFx = (g => (x, y, z, r) => { const s0 = S.shake, own = fx.blast === XFX.fb; g(x, y, z, r); if (XSH.on && own && S.shake !== s0) { S.shake = s0; xShakeAdd(x, y, z, r); } })(blastFx);
 puff = (g => (x, y, z, k, s, vx, vy, vz, e) => { g(x, y, z, k, s, vx, vy, vz, e); if ((k === 'dust' || k === 'spark') && s <= 1) try { xHit(x, y, z, k, s); } catch (er) { if (!XFX.err++) console.warn('XFX', er); } })(puff);
 drawHud = (g => () => { g(); const a = (XFX.vl || 0) * Math.exp(-(S && S.t - (XFX.vlT || 0)) / .12); if (a > .01 && playMode === 'play') { hx.fillStyle = 'rgba(255,244,226,' + Math.min(.6, a).toFixed(3) + ')'; hx.fillRect(0, 0, cw, ch); } })(drawHud);
-fx.blast = (x, y, z, r) => { try { return xBlast(x, y, z, r); } catch (e) { if (!XFX.err++) console.warn('XFX', e); return false; } };
+fx.blast = XFX.fb = (x, y, z, r) => { try { return xBlast(x, y, z, r); } catch (e) { if (!XFX.err++) console.warn('XFX', e); return false; } };
 /* the fires' light at night (cf-pol-graficos 3): of the four lights the flares cast on the ground, the trees and the houses (SKY3.u, sky3Ill),
    those no flare takes go to the fires nearest the eye, within far m: a crater that burns on (E), a burning wreck (wreck), a vehicle on fire or
    under hurt[1] of its hull; warm (col), r m round it [a vehicle, a wreck, a crater at its start], flickering by fl of it. Nothing by day:

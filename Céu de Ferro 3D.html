@@ -73701,7 +73701,7 @@ function envTex() {
 /* the ground under the water: the terrain mesh's heights as drawn (a fallen bridge's sunk crossing too), one texel a grid point, read
    point by point (nearest) so the water shader lays its own triangles over them; made again when the mesh's heights change (envBedSync) */
 function envBedTex() {
-  const p = ENV.terrain.geometry.attributes.position, n = Math.round(Math.sqrt(p.count)), d = new Float32Array(n * n * 4);
+  const p = ENV.terrain.geometry.attributes.position, n = envBedN(p), d = new Float32Array(n * n * 4);
   for (let k = 0; k < n * n; k++) d[k * 4] = p.getY(k);
   if (ENV.bed) ENV.bed.dispose();
   const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.FloatType);
@@ -73709,12 +73709,13 @@ function envBedTex() {
   ENV.bedV = p.version;
   return (ENV.bed = t);
 }
+const envBedN = p => Math.round((Math.sqrt(2 * p.count - 1) - 1) / 2) + 1;   // the grid's nodes a side: fanMesh has (N + 1)^2 nodes, then N^2 middles (the shader makes them again)
 function envBedSync() {
   if (!ENV.water || !ENV.wu || !ENV.terrain) return;
   const p = ENV.terrain.geometry.attributes.position;
   if (p.version === ENV.bedV) return;
-  const d = ENV.bed.image.data;
-  for (let k = 0; k < p.count; k++) d[k * 4] = p.getY(k);
+  const d = ENV.bed.image.data, n = envBedN(p);
+  for (let k = 0; k < n * n; k++) d[k * 4] = p.getY(k);
   ENV.bed.needsUpdate = true; ENV.bedV = p.version;
 }
 /* a cloud's puff: soft round edges broken by noise */
@@ -73875,7 +73876,7 @@ void main() {
 }`;
 /* the water: two layers of ripples that drift (the second turned, and both stronger and calmer in wide patches, so their tiling does not
    show), the sky in it at a grazing look (Fresnel), the sun's glint; rain roughens it. How deep it is (the ground under it, read from tH,
-   the terrain mesh's heights, in the mesh's own two triangles a cell, so it meets the bank where the drawn ground does): in the shallows
+   the terrain mesh's grid heights, laid in the mesh's own four triangles a cell around the cell's middle (fanMesh), so it meets the bank where the drawn ground does): in the shallows
    it is clearer and lighter (the bed shows through) and along the bank a broken line of foam laps, faded out where it would be thinner
    than a pixel or two (cf-pol-graficos 2) */
 const ENV_WATER_V = 'varying vec3 vW;\n#include <fog_pars_vertex>\nvoid main() { vW = ( modelMatrix * vec4( position, 1.0 ) ).xyz; vec4 mvPosition = viewMatrix * vec4( vW, 1.0 ); gl_Position = projectionMatrix * mvPosition;\n#include <fog_vertex>\n}';
@@ -73885,10 +73886,13 @@ float envSl;
 float envH( float i, float j, float e ) { return texture2D( tH, vec2( ( i + 0.5 ) * e, ( j + 0.5 ) * e ) ).r; }
 float envBed( vec2 p ) {
 	float gx = clamp( ( p.x - uHG.x ) * uHG.z, 0.0, uHN - 0.001 ), gz = clamp( ( p.y - uHG.y ) * uHG.w, 0.0, uHN - 0.001 ), i = floor( gx ), j = floor( gz ), u = gx - i, v = gz - j, e = 1.0 / ( uHN + 1.0 );
-	float h00 = envH( i, j, e ), h10 = envH( i + 1.0, j, e ), h01 = envH( i, j + 1.0, e ), h11 = envH( i + 1.0, j + 1.0, e );
-	float lo = u + v <= 1.0 ? 1.0 : 0.0, sx = ( lo > 0.5 ? h10 - h00 : h11 - h01 ) * uHG.z, sz = ( lo > 0.5 ? h01 - h00 : h11 - h10 ) * uHG.w;
+	float h00 = envH( i, j, e ), h10 = envH( i + 1.0, j, e ), h01 = envH( i, j + 1.0, e ), h11 = envH( i + 1.0, j + 1.0, e ), m = ( h00 + h10 + h01 + h11 ) * 0.25;
+	float s0 = v <= u && v <= 1.0 - u ? 1.0 : 0.0, s1 = s0 < 0.5 && u >= v && u >= 1.0 - v ? 1.0 : 0.0, s2 = s0 + s1 < 0.5 && v >= u && v >= 1.0 - u ? 1.0 : 0.0;
+	float hu = s0 > 0.5 ? h10 - h00 : s1 > 0.5 ? h10 + h11 - 2.0 * m : s2 > 0.5 ? h11 - h01 : 2.0 * m - h00 - h01;
+	float hv = s0 > 0.5 ? 2.0 * m - h00 - h10 : s1 > 0.5 ? h11 - h10 : s2 > 0.5 ? h01 + h11 - 2.0 * m : h01 - h00;
+	float sx = hu * uHG.z, sz = hv * uHG.w;
 	envSl = sqrt( sx * sx + sz * sz );
-	return lo > 0.5 ? h00 + ( h10 - h00 ) * u + ( h01 - h00 ) * v : h11 + ( h01 - h11 ) * ( 1.0 - u ) + ( h10 - h11 ) * ( 1.0 - v );
+	return s1 > 0.5 ? h10 + hu * ( u - 1.0 ) + hv * v : s2 > 0.5 ? h01 + hu * u + hv * ( v - 1.0 ) : h00 + hu * u + hv * v;
 }
 void main() {
 	vec2 p = vW.xz, q = mat2( 0.8, -0.6, 0.6, 0.8 ) * p;

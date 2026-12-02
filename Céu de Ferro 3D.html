@@ -30264,7 +30264,7 @@ function hitObj(o, dmg, by, rx) {
 /* an object changes stage, here or on the host's word (quiet: as part of the state a late client is given, with nothing to see or hear) */
 function setObj(o, st, by, quiet) {
   if (S.os[o.id] === st) return;
-  S.os[o.id] = st; S.olog.push(o.id);
+  S.os[o.id] = st; S.olog.push(o.id); if (quiet && S.cbq) S.cbq.add('o' + o.id);   // S.cbq: changes given to a late client, which the view draws with nothing falling
   if (o.sb) { Net.bq = true; if (st === 2) supDown(o.sb, by, quiet); else if (!quiet) S.osm.push(o); return; }
   if (o.es) { Net.eq = true; if (st === 2) ecoDown(o.es, by, quiet); else if (!quiet) S.osm.push(o); return; }
   if (S.net && S.host && !o.wk && !o.B) Net.oq.push(o.id, st);
@@ -41518,7 +41518,7 @@ function cityObjs(T) {
 /* the match's share: every element whole */
 function cityInit() {
   const T = S.T;
-  S.cbs = new Uint8Array(T.bn); S.cbh = new Uint8Array(T.bn); S.cblog = []; S.cbfall = new Map(); S.cbocc = []; S.cbup = 0;
+  S.cbs = new Uint8Array(T.bn); S.cbh = new Uint8Array(T.bn); S.cblog = []; S.cbfall = new Map(); S.cbocc = []; S.cbup = 0; S.cbq = new Set();
   for (const o of T.houses) { const B = o.B; for (let e = 0; e < B.oR; e++) S.cbh[B.off + e] = bldHp(B, e); B.rev = 0; B.in.fill(0); B.tg = B.doom = B.ent = null; B.down = false; }
 }
 const bldHp = (B, e) => Math.min(255, Math.round(B.mat.hp * 4 * (e >= B.oS ? CITY.hp.slab : B.kd[e] > 4 ? CITY.hp.part : 1)));
@@ -41706,7 +41706,7 @@ function bSet(o, e, ns, by, quiet) {
   if (e >= B.oR) return;
   if (ns > 1 && sim) { if (!S.cbfall.has(o)) S.cbfall.set(o, S.t + CITY.sup.T); if (S.cbB) S.cbB.add(o); else { const l = bldLoose(o); B.doom = l.length ? l : null; } }   // S.cbB: a burst that takes many walls at once (cf-b2-nuke) looks for loose slabs once a building, after it
   if (!S.os[o.id] && ns > 1) setObj(o, 1, by, quiet);
-  if (quiet) return;
+  if (quiet) { if (S.cbq) S.cbq.add(g); return; }
   bAt(B, e); const P = bWorld(o, BP.x, BP.y, BP.z, {});
   for (let n = ns > 1 ? 3 : 1; n-- > 0;) puff(P.x + rand(-1.5, 1.5), P.y + rand(-1.5, 1.5), P.z + rand(-1.5, 1.5), 'dust', ns > 1 ? rand(2, 3.5) : 1.2, rand(-2, 2), rand(0, 2), rand(-2, 2));
   if (BP.f === 2 && ns === 3) bldFell(o, BP.L, BP.j, BP.i, P, by);
@@ -41761,6 +41761,7 @@ function bldDown(o, quiet) {
   S.cblog.push(-1 - (o.id - S.T.bid)); B.rev++; B.doom = null; B.down = true; S.oh[o.id] = 0;
   for (const u of S.units) if (u.roof === o) u.y = hgt(u.x, u.z);
   if (S.net && S.host) Net.yf.push(o.id - S.T.bid);
+  if (quiet && S.cbq) S.cbq.add(-1 - (o.id - S.T.bid));
   setObj(o, 2, null, quiet);
 }
 /* each step: the charges set against walls go off, and the damaged buildings are looked at when their clock says */
@@ -66444,7 +66445,7 @@ function lookObj(o, live) {
 function syncObjs(dt) {
   const M = WM;
   citySync();
-  while (wo.seen < S.olog.length) { const o = S.T.byId[S.olog[wo.seen++]]; if (o) lookObj(o, true); }
+  while (wo.seen < S.olog.length) { const o = S.T.byId[S.olog[wo.seen++]]; if (o) { lookObj(o, true); bfxObj(o); } }
   for (const f of wo.falls) { f.t = Math.min(1, f.t + dt * 1.5); treeAt(f.o, f.a, f.t * f.t); }
   if (wo.falls.length) wo.falls = wo.falls.filter(f => f.t < 1);
   S.holes.forEach((p, i) => { M.q.setFromUnitVectors(M.z, M.v.set(p.nx, 0, p.nz)); M.mx.compose(M.v.set(p.x + p.nx * .12, p.y, p.z + p.nz * .12), M.q, M.s.set(p.r, p.r * .85, 1)); wo.holes.setMatrixAt(i, M.mx); });
@@ -67336,15 +67337,29 @@ function cityTex() {
   };
   const cut = (c, r, q, frame) => { const b = box(c, r, q[0], q[1], q[2], q[3]); g.fillStyle = frame; g.fillRect(b[0] - 4, b[1] - 4, b[2] + 8, b[3] + (q[2] ? 8 : 4)); g.clearRect(b[0], b[1], b[2], b[3]); return b; };
   const crack = (c, r, n) => { g.strokeStyle = 'rgba(25,20,16,.8)'; g.lineWidth = 1.6; for (let k = 0; k < n; k++) { let x = c * P + P * (.15 + rnd() * .7), y = r * P + P * (.1 + rnd() * .3); g.beginPath(); g.moveTo(x, y); for (let q = 0; q < 6; q++) { x += (rnd() - .5) * 22; y += 6 + rnd() * 12; g.lineTo(x, y); } g.stroke(); } };
+  /* a wall hit hard enough (cf-predios): its face chipped off in patches, the brick or the block under a plaster one showing, soot and
+     the dust of the hit down it; a hole the same round its edge, with the bars of a concrete one bent out of it */
+  const chip = (c, r, n, cx0, cy0, rad) => {
+    for (let k = 0; k < n; k++) {
+      const a0 = rnd() * TAU, d0 = rad * Math.sqrt(rnd()), x = c * P + clamp(cx0 + Math.cos(a0) * d0, .08, .92) * P, y = r * P + clamp(cy0 + Math.sin(a0) * d0, .08, .92) * P, s = P * (.035 + rnd() * .07);
+      g.beginPath(); for (let q = 0; q < 7; q++) { const a = q / 7 * TAU, rr = s * (.55 + rnd() * .6); if (q) g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr * .8); else g.moveTo(x + rr, y); } g.closePath();
+      g.fillStyle = r === 0 ? 'rgba(150,92,70,.75)' : r === 2 ? 'rgba(120,118,112,.7)' : r === 6 ? 'rgba(60,40,24,.6)' : 'rgba(80,66,52,.45)'; g.fill();
+      if (r === 0) { g.strokeStyle = 'rgba(230,220,200,.5)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x - s * .5, y); g.lineTo(x + s * .5, y); g.stroke(); }   // a mortar line across the brick
+      g.strokeStyle = 'rgba(30,24,18,.45)'; g.lineWidth = 1.2; g.stroke();
+    }
+  };
+  const soot = (c, r, cx0, cy0, rad, a) => { const x = c * P + cx0 * P, y = r * P + cy0 * P, gr = g.createRadialGradient(x, y, 0, x, y, rad * P); gr.addColorStop(0, 'rgba(28,24,20,' + a + ')'); gr.addColorStop(1, 'rgba(28,24,20,0)'); g.fillStyle = gr; g.fillRect(c * P, r * P, P, P); };
   for (const r of [0, 1, 2, 3, 4, 6]) {
     for (let c = 0; c < 7; c++) base(c, r);
-    crack(1, r, 4);
+    soot(1, r, .5, .45, .45, .22); chip(1, r, 9, .5, .45, .3); crack(1, r, 5);
+    soot(2, r, .5, .55, .62, .35); chip(2, r, 12, .5, .5, .42);
     {   // a hole: scorched round its edge, then cut ragged
       const b = box(2, r, G.hole[0], G.hole[1], G.hole[2], G.hole[3]), cx = b[0] + b[2] / 2, cy = b[1] + b[3] * .58, gr = g.createRadialGradient(cx, cy, b[2] * .3, cx, cy, b[2] * .78);
       gr.addColorStop(0, 'rgba(20,16,12,.85)'); gr.addColorStop(1, 'rgba(20,16,12,0)'); g.fillStyle = gr; g.fillRect(2 * P, r * P, P, P); crack(2, r, 3);
       g.globalCompositeOperation = 'destination-out'; g.beginPath();
       for (let k = 0; k <= 18; k++) { const a = Math.PI * (1 + k / 18), rr = .5 + (k % 2 ? .0 : -.09) + rnd() * .05, x = cx + Math.cos(a) * b[2] * rr, y = b[1] + b[3] + Math.sin(a) * b[3] * (rr * 2 - .02); if (k) g.lineTo(x, y); else g.moveTo(b[0], b[1] + b[3]); }
       g.lineTo(b[0] + b[2], b[1] + b[3]); g.closePath(); g.fillStyle = '#000'; g.fill(); g.globalCompositeOperation = 'source-over';
+      if (r === 2) { g.strokeStyle = 'rgba(70,52,40,.95)'; g.lineWidth = 2.5; for (let k = 0; k < 5; k++) { const x = b[0] + b[2] * (.12 + k * .19); g.beginPath(); g.moveTo(x, b[1] + b[3] * .25); g.quadraticCurveTo(x + (rnd() - .5) * 18, b[1] + b[3] * .55, x + (rnd() - .5) * 30, b[1] + b[3] * .95); g.stroke(); } }   // the bars of a concrete wall, bent across its hole
     }
     for (const c of [3, 4]) {
       const b = cut(c, r, G[2], '#4a4640');
@@ -67383,7 +67398,7 @@ function cityScene() {
   const T = S.T, H = T.houses, C = CLOOK, L = CITY, chunks = new Map(), col = new THREE.Color(), tex = cityTex(), fa = new Array(T.bn);
   const m = new THREE.MeshPhongMaterial({ map: tex, vertexColors: true, flatShading: true, shininess: 4, side: THREE.DoubleSide, alphaTest: .5 });
   m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n\tif (!gl_FrontFacing) diffuseColor.rgb *= ' + C.back.toFixed(2) + ';'); };
-  gCity = { fa, list: [], seen: S.cblog.length, mat: m, tex, tris: 0 };
+  gCity = { fa, list: [], seen: S.cblog.length, mat: m, tex, tris: 0, col: new Map(), st: null };
   const part = () => ({ pos: [], uv: [], col: [], n: 0, lo: 1e9, hi: -1 });
   let o, B, K, sh, in0, cur, wc, c, s;
   /* a quad of the building's own frame into mesh q (0 shell, 1 inside), for element e drawn by code; tint: its colour */
@@ -67408,6 +67423,7 @@ function cityScene() {
     wc = tintOf(pal[(B.tint * pal.length) | 0], .92 + .16 * ((B.tint * 7) % 1));
     const tiled = K.roof === 'gable' || K.roof === 'spire', masonry = K.mat !== 'metal' && K.mat !== 'wood', rpal = tiled && masonry ? rg.roof : C.roof[S.era];
     const pc = tintOf(C.part, 1), fc = tintOf(C.floor, K.mat === 'concrete' || K.mat === 'metal' ? .85 : 1), rc = tintOf(tiled ? rpal[(B.tint * rpal.length) | 0] : C.flat, 1), ft = tintOf(C.foot, 1), ru = wc.clone().multiplyScalar(C.rub), sc = tintOf(C.step, 1);
+    gCity.col.set(o, [wc.getHex(), rc.getHex(), fc.getHex(), pc.getHex(), K.roof === 'gable' ? Math.min(D * C.rise[0], C.rise[1]) : 0]);   // what its pieces are coloured when it breaks (bfxCol)
     const ic = masonry ? tintOf(C.in[((B.tint * 13) % 1 * C.in.length) | 0], .95) : wc.clone().multiplyScalar(.85), rv = (masonry ? wc : ic).clone().multiplyScalar(C.rev), slc = tintOf(C.sill[0], .95), plc = wc.clone().multiplyScalar(C.plinth[2]);
     const shut = det && (K === CITY.types.house || K === CITY.types.row) && masonry && (B.tint * 17) % 1 < C.shut, shc = tintOf(rg.shut[((B.tint * 29) % 1 * rg.shut.length) | 0], 1);
     /* the body of outer wall e of storey Lv, on axis ax (0: the wall x = W or 0, along z; 1: z = D or 0, along x), from u0 to u1 along it:
@@ -67521,6 +67537,8 @@ function cityScene() {
   }
   for (let g = 0; g < T.bn; g++) if (S.cbs[g]) cityRedo(g);
   cityFlush();
+  gCity.st = S.cbs ? S.cbs.slice() : new Uint8Array(0);
+  bfxInit();
 }
 /* element g shows its state again */
 function cityRedo(g) {
@@ -67540,13 +67558,276 @@ function cityFlush() {
     M.lo = 1e9; M.hi = -1;
   }
 }
-/* each frame: what changed (S.cblog: an element, or under zero a whole building), and the insides only near the eye */
+/* each frame: what changed (S.cblog: an element, or under zero a whole building), and the insides only near the eye. gCity.st: each element's
+   state as the scene last drew it, so that what changed is known from what it was (bfxEl, bfxDown); a late client's states (S.cbq) change
+   the walls with nothing falling */
 function citySync() {
   if (!gCity) return;
-  const H = S.T.houses, cp = camera.position; let any = false;
-  while (gCity.seen < S.cblog.length) { const g = S.cblog[gCity.seen++]; any = true; if (g >= 0) cityRedo(g); else { const B = H[-1 - g].B; for (let e = 0; e < B.n; e++) cityRedo(B.off + e); } }
+  const H = S.T.houses, cp = camera.position, st = gCity.st, q = S.cbq; let any = false;
+  while (gCity.seen < S.cblog.length) {
+    const g = S.cblog[gCity.seen++], quiet = !!q && q.size > 0 && q.delete(g); any = true;
+    if (g >= 0) { cityRedo(g); const was = st[g], now = S.cbs[g]; st[g] = now; if (!quiet && now > was) bfxEl(bldOf(g), g, was, now); continue; }
+    const o = H[-1 - g], B = o.B, up = [];
+    for (let e = 0; e < B.n; e++) { cityRedo(B.off + e); if (e < B.oR && st[B.off + e] < 3 && B.kd[e]) up.push(e, st[B.off + e]); st[B.off + e] = S.cbs[B.off + e]; }
+    if (!quiet) bfxDown(o, up);
+  }
   if (any) cityFlush();
   for (const ch of gCity.list) ch[1].mesh.visible = Math.hypot(cp.x - ch.c.center.x, cp.y - ch.c.center.y, cp.z - ch.c.center.z) < CLOOK.lod + ch.c.radius;
+  bfxFrame();
+}
+/* ---------- buildings: coming down (cf-predios) ----------
+   What the eye sees of a building being destroyed. None of it is read by the simulation, which keeps the walls' states, the rubble's heights
+   (CITY.rub), the cover, the paths and the room's sync as before: this only dresses what citySync learns changed.
+   A wall or a slab that is gone breaks into pieces (cut[lv]: a bay into [along, up]; a gone wall's opening and a holed wall's hole left out),
+   which fall, tumble, bounce and settle on the floor still standing under them or on the rubble (bfxFloor); a big one that lands hard breaks
+   again (brk m/s), raising dust. A settled piece within its building's footprint (and skirt m round it) stays as rubble (R: the oldest
+   taken over past rl[lv]), kept by building, so that a floor that goes later lets what lay on it fall again; one in the street, or too big
+   (keep m), sinks away. A hole throws out spall. A whole building that comes down (bldDown) drops every element that stood at once, its
+   top drifting one way (lean), its outer walls peeling outward, so that it pancakes onto its footprint: the dust rolls out from its foot
+   as the top lands (ring, by its height), a column rises over it, the ground shakes by its size (shake: [least, most], over rumble s) and
+   it smoulders for linger s. Past far m from the eye nothing falls, only the dust. pl[lv]: pieces in the air at once, the oldest taken over;
+   budget[lv]: pieces made in a frame. mode: the look (the captain's pick, cf-predios): 0 dust, chunks and rubble only, 1 the building
+   falls in pieces, 2 that with finer pieces, more dust and longer smoke */
+const BFX = {
+  on: 1, mode: 1,
+  pl: [260, 760, 1400], rl: [700, 2200, 4200], budget: [70, 200, 380], cut: [[1, 1], [2, 2], [3, 2], [3, 3]],
+  far: 900, keep: 1.4, skirt: 2.5, brk: 7, sink: 5, bounce: .3, fric: .55, spin: 2.4, lean: .22, peel: 1.4, th: .35,
+  spall: [2, 5, 7], ring: [10, 20, 30], col: [5, 10, 16], linger: [20, 30, 60], shake: [.25, 1.2], rumble: 1.4,
+  modes: [{ frag: 0, cut: 0, dust: 1, chunks: 1.6 }, { frag: 1, cut: 0, dust: 1, chunks: 1 }, { frag: 1, cut: 1, dust: 1.7, chunks: 1.3 }]
+};
+try { const m = location.search.match(/[?&]bfx=(\d)/); if (m) BFX.mode = clamp(+m[1], 0, BFX.modes.length - 1); } catch (e) {}   // ?bfx=0|1|2: another look, to compare them
+let gBfx = null;
+function bfxInit() {
+  const lv = clamp(gfxLevel() | 0, 0, 2), PL = BFX.pl[lv], RL = BFX.rl[lv], geo = new THREE.BoxGeometry(1, 1, 1), m = mat(0xffffff, { shininess: 3 }), c = new THREE.Color(1, 1, 1);
+  const P = new THREE.InstancedMesh(geo, m, PL), R = new THREE.InstancedMesh(geo, m, RL), Z = new THREE.Matrix4().makeScale(0, 0, 0);
+  for (const [me, n] of [[P, PL], [R, RL]]) { for (let i = 0; i < n; i++) { me.setMatrixAt(i, Z); me.setColorAt(i, c); } me.frustumCulled = false; me.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(me); }
+  const ps = []; for (let i = 0; i < PL; i++) ps.push({ on: 0, i, o: null, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, q: new THREE.Quaternion(), qt: new THREE.Quaternion(), w: new THREE.Vector3(), sx: 1, sy: 1, sz: 1, c: new THREE.Color(), t: 0, d: 0, st: 0, k: 0, nb: 0, born: 0 });
+  gBfx = { lv, P, R, Z, ps, pi: 0, ri: 0, rn: RL, ro: new Array(RL).fill(null), rd: new Float32Array(RL * 11), own: new Map(), t: S.t, made: 0, dusts: 0, falls: [], M: new THREE.Matrix4(), v: new THREE.Vector3(), s: new THREE.Vector3(), q: new THREE.Quaternion(), u: new THREE.Vector3(), Y: new THREE.Vector3(0, 1, 0), dirty: 0, rdirty: 0 };
+}
+const bfxMode = () => BFX.modes[clamp(BFX.mode | 0, 0, BFX.modes.length - 1)];
+/* a particle of the bursts' pool (XFX), when this scene has it: the dust is drawn and lit as the bursts' is */
+const bxp = (k, x, y, z, vx, vy, vz, L, s0, s1, g, dr, w, t0) => { if (XFX.on && XFX.p && XFX.S === S && XFX.sc === scene) xp(k, x, y, z, vx, vy, vz, L, s0, s1, g, dr, w, t0); };
+/* the floor under a point of building o: the highest slab still standing under it in its bay, or its rubble; the drawn ground elsewhere */
+function bfxFloor(o, x, y, z) {
+  const g = gndY(x, z);
+  if (!o || !o.B) return o && footD(o, x, z) < .01 && S.os[o.id] > 1 && o.K.ruin ? Math.max(g, o.y + o.K.ruin.h * .6) : g;
+  const B = o.B, px = x - o.x, pz = z - o.z, lx = px * o.c - pz * o.s + o.hw, lz = px * o.s + pz * o.c + o.hd, i = Math.floor(lx / B.bw), j = Math.floor(lz / B.bd);
+  if (i < 0 || j < 0 || i >= B.nx || j >= B.nz) return g;
+  const st = S.cbs, off = B.off;
+  for (let L = Math.min(B.nl, Math.floor((y - o.y) / B.sh + .05)); L >= 1; L--) if (st[off + B.oS + ((L - 1) * B.nz + j) * B.nx + i] < 3) return o.y + L * B.sh + .04;
+  return o.y + CITY.rub[st[off + B.oR + j * B.nx + i]] * .9;
+}
+/* a piece: from building o, its middle (x y z), its size (sx sy sz) turned by q, flying at v, turning at w (rad/s), of colour col, d s from now */
+function bfxPiece(o, x, y, z, sx, sy, sz, q, vx, vy, vz, wx, wy, wz, col, d) {
+  const G = gBfx; if (!G || G.made >= BFX.budget[G.lv] * bfxMode().dust) return null;
+  let p = null; const n = G.ps.length;
+  for (let k = 0; k < n; k++) { const c = G.ps[(G.pi + k) % n]; if (!c.on) { p = c; G.pi = (c.i + 1) % n; break; } }
+  if (!p) { p = G.ps[G.pi]; G.pi = (G.pi + 1) % n; }   // all in the air: the oldest
+  G.made++; p.on = 1; p.o = o; p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.q.copy(q); p.w.set(wx, wy, wz); p.sx = sx; p.sy = sy; p.sz = sz; p.c.set(col); p.t = 0; p.d = d || 0; p.st = 0; p.k = 0; p.nb = 0; p.born = S.t;
+  G.P.setColorAt(p.i, p.c); G.P.instanceColor.needsUpdate = true; G.dirty = 1;
+  return p;
+}
+/* the half height of a box turned by q: how far its lowest corner lies under its middle */
+function bfxExt(q, sx, sy, sz) {
+  const { x, y, z, w } = q;
+  return .5 * (Math.abs(2 * (x * y + w * z)) * sx + Math.abs(1 - 2 * (x * x + z * z)) * sy + Math.abs(2 * (y * z - w * x)) * sz);
+}
+/* the colours of building o: its walls, its roof, its floors, its partitions */
+function bfxCol(o) { const c = gCity && gCity.col.get(o); return c || [0x9a8f7e, 0x6f5a4a, 0x9a8b74, CLOOK.part, 0]; }
+/* one element of building o broken into pieces: was, its state before (a holed wall falls without its hole); k: [along, up] cut; how it is
+   thrown (v0: [out, up, scatter] m/s; lean: [dx, dz] per m of height, for a building that comes down; d: s before it goes) */
+const BQ = new THREE.Quaternion(), BQ2 = new THREE.Quaternion(), BV = new THREE.Vector3();
+function bfxBreak(o, e, was, k, v0, lean, d) {
+  const B = o.B, P = bAt(B, e), f = P.f, L = P.L, i = P.i, j = P.j, col = bfxCol(o), M = bfxMode();
+  const yawq = BQ.setFromAxisAngle(gBfx.Y, Math.atan2(o.s, o.c)), sh = B.sh, th = Math.max(.2, B.mat.th, BFX.th);
+  const na = k[0], nb = k[1], kd = B.kd[e], gap = was === 2 ? CITY.gap.hole : kd >= 2 && kd <= 4 ? CITY.gap[kd] : null;
+  const ext = f === 0 ? i === 0 || i === B.nx : f === 1 ? j === 0 || j === B.nz : false, sgn = f === 0 ? (i === 0 ? -1 : i === B.nx ? 1 : Math.random() < .5 ? -1 : 1) : (j === 0 ? -1 : j === B.nz ? 1 : Math.random() < .5 ? -1 : 1);
+  const nxw = f === 0 ? o.c : o.s, nzw = f === 0 ? -o.s : o.c;   // the wall's normal in the world (family 0 along the building's x, 1 along its z)
+  const top = f === 2 && L === B.nl, cw = f === 2 ? (top && !col[4] ? col[1] : col[2]) : ext ? col[0] : col[3];
+  for (let b = 0; b < nb; b++) for (let a = 0; a < na; a++) {
+    const u = (a + .5) / na, v = (b + .5) / nb;
+    if (f < 2 && gap && u > gap[0] && u < gap[1] && v > gap[2] && v < gap[3]) continue;
+    let lx, ly, lz, sx, sy, sz;
+    if (f === 0) { lx = i * B.bw; ly = L * sh + v * sh; lz = j * B.bd + u * B.bd; sx = th; sy = sh / nb; sz = B.bd / na; }
+    else if (f === 1) { lx = i * B.bw + u * B.bw; ly = L * sh + v * sh; lz = j * B.bd; sx = B.bw / na; sy = sh / nb; sz = th; }
+    else { lx = i * B.bw + u * B.bw; ly = L * sh - .15; lz = j * B.bd + (b + .5) / nb * B.bd; sx = B.bw / na; sy = .3; sz = B.bd / nb; }
+    const W = bWorld(o, lx, ly, lz, {}), jit = () => rand(.82, 1.0), hgt0 = ly / Math.max(1, B.nl * sh);
+    const out = ext ? sgn * v0[0] * rand(.4, 1.1) * (1 + hgt0) : rand(-1, 1) * v0[0] * .4, vx = nxw * out + rand(-1, 1) * v0[2] + lean[0] * ly, vz = nzw * out + rand(-1, 1) * v0[2] + lean[1] * ly;
+    BQ2.copy(yawq);
+    const tip = f < 2 ? sgn * rand(.4, 1.3) * BFX.spin * .5 : rand(-.4, .4);   // a wall tips about its own length, outward; a slab barely turns
+    const ax = f === 0 ? -nzw : nxw, az = f === 0 ? nxw : nzw;   // the wall's length, horizontal
+    bfxPiece(o, W.x, W.y, W.z, sx * jit(), sy * jit(), sz * jit(), BQ2, vx, v0[1] * rand(0, 1), vz, ax * tip + rand(-.3, .3), rand(-.4, .4), az * tip + rand(-.3, .3), cw, (d || 0) + rand(0, .08));
+  }
+  if (top && col[4] && f === 2) {   // a gable's roof over the bay: two tilted panels of tiles
+    const W = bWorld(o, (i + .5) * B.bw, L * sh + col[4] * .5, (j + .5) * B.bd, {});
+    for (const s of [-1, 1]) { BQ2.setFromAxisAngle(BV.set(o.c, 0, -o.s), s * .5).multiply(yawq); bfxPiece(o, W.x + o.s * s * B.bd * .25, W.y, W.z + o.c * s * B.bd * .25, B.bw * .95, .18, B.bd * .55, BQ2, lean[0] * L * sh + rand(-1, 1), 0, lean[1] * L * sh + rand(-1, 1), rand(-.6, .6), rand(-.3, .3), rand(-.6, .6), col[1], (d || 0) + rand(0, .05)); }
+  }
+}
+/* small chunks thrown from a point (a hole's spall, mode 0's spray): n of them, size s, speed v */
+function bfxChunks(o, x, y, z, n, s, v, nx, nz, col) {
+  for (let k = 0; k < n; k++) {
+    const sg = Math.random() < .7 ? 1 : -1, sp = v * rand(.4, 1.1);
+    BQ.setFromAxisAngle(BV.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(), rand(0, TAU));
+    bfxPiece(o, x + rand(-.4, .4), y + rand(-.4, .4), z + rand(-.4, .4), s * rand(.5, 1.2), s * rand(.4, .9), s * rand(.5, 1.1), BQ, nx * sg * sp + rand(-2, 2), rand(1, 4), nz * sg * sp + rand(-2, 2), rand(-8, 8), rand(-8, 8), rand(-8, 8), col, 0);
+  }
+}
+/* element g of building o went from state was to now */
+function bfxEl(o, g, was, now) {
+  if (!BFX.on || !gBfx || !o || !o.B) return;
+  const B = o.B, e = g - B.off; if (e >= B.oR) return;
+  const cp = camera.position, d = Math.hypot(o.x - cp.x, o.z - cp.z), M = bfxMode(), lv = gBfx.lv, P = bAt(B, e), f = P.f, col = bfxCol(o);
+  if (d > BFX.far + o.r) return;
+  const W = bWorld(o, P.x, P.y, P.z, {}), nxw = f === 0 ? o.c : o.s, nzw = f === 0 ? -o.s : o.c, ext = f === 0 ? P.i === 0 || P.i === B.nx : P.j === 0 || P.j === B.nz;
+  if (now === 3) {
+    if (f === 2) bfxRedrop(o);   // what lay on a slab that went falls with it
+    if (M.frag) bfxBreak(o, e, was, BFX.cut[Math.min(3, (f === 2 ? Math.max(1, lv) : lv) + M.cut)], [1.6, 1.2, .6], [0, 0], 0);
+    else bfxChunks(o, W.x, W.y - (f === 2 ? 0 : B.sh * .3), W.z, Math.round(4 * M.chunks), .55, 2.5, nxw, nzw, f < 2 && ext ? col[0] : col[2]);
+    for (let k = 0, n = Math.round((f === 2 ? 3 : 2) * M.dust); k < n; k++) bxp(4, W.x + rand(-2, 2), W.y - rand(0, B.sh * .5), W.z + rand(-2, 2), rand(-1.5, 1.5), rand(-.5, 1), rand(-1.5, 1.5), rand(3, 6), 2, rand(5, 8), .25, 1.4, .6, -rand(0, .3));
+  } else if (now === 2 && f < 2) {   // a hole: spall out of both faces, most of it away from the side that was struck (which this does not know: either)
+    const y = W.y - B.sh * .15;
+    bfxChunks(o, W.x, y, W.z, Math.round(BFX.spall[lv] * M.chunks), .32, 5, nxw, nzw, ext ? col[0] : col[3]);
+    for (let k = 0, n = Math.round(2 * M.dust); k < n; k++) bxp(7, W.x + nxw * rand(-1, 1), y, W.z + nzw * rand(-1, 1), nxw * rand(-3, 3), rand(0, 1.5), nzw * rand(-3, 3), rand(2, 4), 1.2, rand(3.5, 5.5), .3, 1.6, .6);
+  } else if (now === 1 && f < 2 && lv) bfxChunks(o, W.x, W.y, W.z, 1, .25, 3, nxw, nzw, ext ? col[0] : col[3]);
+}
+/* a whole building came down (bldDown): up, the elements that stood until then, as [element, its state] */
+function bfxDown(o, up) {
+  if (!BFX.on || !gBfx || !o || !o.B) return;
+  const B = o.B, W = B.nx * B.bw, D = B.nz * B.bd, H = B.nl * B.sh, M = bfxMode(), lv = gBfx.lv, cp = camera.position, d = Math.hypot(o.x - cp.x, o.z - cp.z);
+  const vol = W * D * H, tf = Math.sqrt(2 * H / GR), la = rand(0, TAU), lk = BFX.lean * rand(.4, 1) * Math.sqrt(GR / Math.max(4, H)), lean = [Math.cos(la) * lk, Math.sin(la) * lk];
+  bfxRedrop(o);
+  if (d < BFX.far + o.r) {
+    const n = up.length / 2, want = clamp(Math.round(vol / 8), 50, BFX.budget[lv] * M.dust), el = M.frag ? n : 0;
+    if (el) {   // as many pieces as the budget gives: a small house in fine pieces, a block of flats in whole panels that break as they land
+      const per = want / el; let k = [1, 1];
+      for (let c = 0; c <= Math.min(3, lv + 1 + M.cut); c++) if (BFX.cut[c][0] * BFX.cut[c][1] <= per * 1.5) k = BFX.cut[c];
+      const keepP = Math.min(1, per / (k[0] * k[1]));
+      for (let q = 0; q < up.length; q += 2) if (Math.random() < keepP) bfxBreak(o, up[q], up[q + 1], k, [BFX.peel, 0, .5], lean, rand(0, .1));
+    } else for (let k = 0, m = Math.round(want * .5 * M.chunks); k < m; k++) {   // mode 0: a spray of chunks from all over it
+      const x = rand(0, W), y = rand(0, H), z = rand(0, D), P = bWorld(o, x, y, z, {});
+      bfxChunks(o, P.x, P.y, P.z, 1, rand(.5, 1.2), 3, o.c, -o.s, Math.random() < .7 ? bfxCol(o)[0] : bfxCol(o)[2]);
+    }
+  }
+  bfxDust(o, o.x, o.y, o.z, Math.hypot(W, D) / 2, H, tf, d, vol);
+}
+/* the dust of a building of radius r and height H that came down, the top landing tf s from now: the ring that rolls out from its foot,
+   the column over it, the shake and the smoulder after */
+function bfxDust(o, x, y, z, r, H, tf, d, vol) {
+  const M = bfxMode(), lv = gBfx.lv, sz = clamp(Math.cbrt(vol) / 14, .35, 1.6), nR = Math.round(BFX.ring[lv] * M.dust * sz), nC = Math.round(BFX.col[lv] * M.dust * sz), g = gndY(x, z);
+  if (d < 6000) {
+    for (let k = 0; k < nR; k++) {   // the ring, born as the top lands, rolling out and slowing (drag), growing, low on the ground
+      const a = (k + Math.random() * .6) / nR * TAU, v = (5 + H * .45) * rand(.7, 1.2), x0 = x + Math.cos(a) * r * .8, z0 = z + Math.sin(a) * r * .8;
+      bxp(Math.random() < .55 ? 4 : 7, x0, Math.max(g, y) + rand(.8, 2), z0, Math.cos(a) * v, rand(.2, 1.2), Math.sin(a) * v, rand(6, 10) * (1 + H / 50), 3 + r * .2, (7 + H * .45 + r * .3) * rand(.8, 1.2), -.2, .9, .7, -tf * rand(.75, 1.05));
+    }
+    for (let k = 0; k < nC; k++) {   // the column: from the whole footprint, rising and spreading
+      const a = rand(0, TAU), rr = r * Math.sqrt(Math.random()) * .8;
+      bxp(Math.random() < .6 ? 7 : 4, x + Math.cos(a) * rr, y + rand(1, H * .6 + 1), z + Math.sin(a) * rr, rand(-1, 1), rand(2, 5) * (1 + H / 30), rand(-1, 1), rand(7, 13) * (1 + H / 60), 3 + H * .12, (8 + H * .5 + r * .3) * rand(.8, 1.2), -.5, .7, 1, -rand(0, tf));
+    }
+    for (let k = 0; k < 6 * M.dust; k++) { const a = rand(0, TAU); bxp(4, x + Math.cos(a) * r, y + 1, z + Math.sin(a) * r, Math.cos(a) * 4, .5, Math.sin(a) * 4, rand(2, 3.5), 2, 6 + r * .2, 0, 1.5, .5); }   // the first puff as its foot gives
+  }
+  gBfx.falls.push({ o, x, z, T: S.t + tf, sh: BFX.shake[0] + (BFX.shake[1] - BFX.shake[0]) * clamp((sz - .35) / 1.25, 0, 1), r, H, end: S.t + tf + BFX.linger[lv] * (M.dust > 1.2 ? 2 : 1), boom: 0 });
+}
+/* a world object with a ruin (an airfield's hangar, its tower, a lone house) that came down: a box of pieces, its walls cut in panels */
+function bfxObj(o) {
+  if (S.cbq && S.cbq.size && S.cbq.delete('o' + o.id)) return;
+  if (!BFX.on || !gBfx || !o || o.B || o.sb || o.es || !o.K || !o.K.ruin || S.os[o.id] !== 2) return;
+  const cp = camera.position, d = Math.hypot(o.x - cp.x, o.z - cp.z), M = bfxMode(), lv = gBfx.lv, W = o.hw * 2, D = o.hd * 2, H = o.h || 6, tf = Math.sqrt(2 * H / GR);
+  if (d < BFX.far + o.r) {
+    const yq = BQ.setFromAxisAngle(gBfx.Y, Math.atan2(o.s, o.c)), col = o.k === 'hangar' ? 0x7d847f : 0x9c907c, n = clamp(Math.round(W * D * H / 30), 16, BFX.budget[lv] * .6);
+    for (let k = 0; k < n; k++) {
+      const side = k % 4, u = Math.random(), y = rand(.1, .95) * H, lx = side === 0 ? 0 : side === 1 ? W : u * W, lz = side === 2 ? 0 : side === 3 ? D : u * D, P = bWorld(o, lx, y, lz, {});
+      const nx = side < 2 ? (side ? o.c : -o.c) : (side === 3 ? o.s : -o.s), nz = side < 2 ? (side ? -o.s : o.s) : (side === 3 ? o.c : -o.c), s = M.frag ? rand(1.2, 2.6) : rand(.5, 1.1);
+      BQ2.copy(yq); bfxPiece(o, P.x, P.y, P.z, side < 2 ? .3 : s, s * rand(.6, 1), side < 2 ? s : .3, BQ2, nx * rand(.3, 1.6), 0, nz * rand(.3, 1.6), rand(-1, 1), rand(-.3, .3), rand(-1, 1), col, rand(0, .1));
+    }
+  }
+  bfxDust(o, o.x, o.y, o.z, Math.hypot(W, D) / 2, H, tf, d, W * D * H);
+}
+/* the rubble that lay on building o's floors: what has nothing under it now falls again */
+function bfxRedrop(o) {
+  const G = gBfx, l = G && G.own.get(o); if (!l || !l.size) return;
+  const R = G.rd;
+  for (const i of [...l]) {
+    const b = i * 11, x = R[b], y = R[b + 1], z = R[b + 2], fl = bfxFloor(o, x, y + .1, z);
+    BQ.set(R[b + 3], R[b + 4], R[b + 5], R[b + 6]);
+    if (fl < y - bfxExt(BQ, R[b + 7], R[b + 8], R[b + 9]) - .25) {
+      bfxRubOff(i);
+      bfxPiece(o, x, y, z, R[b + 7], R[b + 8], R[b + 9], BQ, rand(-.5, .5), 0, rand(-.5, .5), rand(-1, 1), rand(-1, 1), rand(-1, 1), R[b + 10], rand(0, .15));
+    }
+  }
+}
+function bfxRubOff(i) { const G = gBfx, o = G.ro[i]; if (o) { const l = G.own.get(o); if (l) l.delete(i); } G.ro[i] = null; G.R.setMatrixAt(i, G.Z); G.rdirty = 1; }
+/* a settled piece left as rubble, over the oldest */
+function bfxRub(p) {
+  const G = gBfx, i = G.ri; G.ri = (G.ri + 1) % G.rn;
+  bfxRubOff(i);
+  const b = i * 11, R = G.rd; R[b] = p.x; R[b + 1] = p.y; R[b + 2] = p.z; R[b + 3] = p.q.x; R[b + 4] = p.q.y; R[b + 5] = p.q.z; R[b + 6] = p.q.w; R[b + 7] = p.sx; R[b + 8] = p.sy; R[b + 9] = p.sz; R[b + 10] = p.c.getHex();
+  G.ro[i] = p.o; if (p.o) { let l = G.own.get(p.o); if (!l) G.own.set(p.o, (l = new Set())); l.add(i); }
+  G.R.setMatrixAt(i, G.M.compose(G.v.set(p.x, p.y, p.z), p.q, G.s.set(p.sx, p.sy, p.sz))); G.R.setColorAt(i, p.c); G.R.instanceColor.needsUpdate = true; G.rdirty = 1;
+}
+/* a big piece that lands hard breaks in two to four */
+function bfxSplit(p, vy) {
+  const n = 2 + (Math.random() * 3 | 0), big = Math.max(p.sx, p.sy, p.sz);
+  for (let k = 0; k < n; k++) {
+    const a = rand(0, TAU), sp = rand(1, 3.5);
+    bfxPiece(p.o, p.x + Math.cos(a) * big * .2, p.y + .1, p.z + Math.sin(a) * big * .2, p.sx * rand(.4, .65), p.sy * rand(.5, .8), p.sz * rand(.4, .65), p.q, p.vx * .4 + Math.cos(a) * sp, Math.abs(vy) * rand(.1, .25), p.vz * .4 + Math.sin(a) * sp, rand(-3, 3), rand(-3, 3), rand(-3, 3), p.c.getHex(), 0);
+  }
+}
+/* each frame: the pieces fall, bounce, settle, stay or sink; the dust and the shake of what came down. By the battle's clock */
+function bfxFrame() {
+  const G = gBfx; if (!G) return;
+  let dt = S.t - G.t; G.t = S.t; G.made = 0; G.dusts = 0;
+  if (!(dt > 0)) { if (G.dirty) { G.P.instanceMatrix.needsUpdate = true; G.dirty = 0; } return; }
+  dt = Math.min(dt, .1);
+  const cp = camera.position, n = Math.ceil(dt / .034), h = dt / n, Y = G.Y;
+  for (const p of G.ps) {
+    if (!p.on) continue;
+    if (p.d > 0) { p.d -= dt; G.P.setMatrixAt(p.i, G.M.compose(G.v.set(p.x, p.y, p.z), p.q, G.s.set(p.sx, p.sy, p.sz))); G.dirty = 1; continue; }
+    p.t += dt;
+    if (p.st === 2) {   // sinking away
+      p.k += dt; if (p.k > 0) p.y -= dt * .6;
+      if (p.k > 1.6) { p.on = 0; G.P.setMatrixAt(p.i, G.Z); G.dirty = 1; continue; }
+    } else if (p.st === 1) {   // laying itself down flat on what it landed on
+      p.k += dt * 3; p.q.slerp(p.qt, Math.min(1, p.k)); const fl = bfxFloor(p.o, p.x, p.y, p.z); p.y = fl + bfxExt(p.q, p.sx, p.sy, p.sz);
+      if (p.k >= 1) {
+        const big = Math.max(p.sx, p.sy, p.sz), on = p.o && footD(p.o, p.x, p.z) < BFX.skirt;
+        if (big <= BFX.keep * 1.8 && on) { bfxRub(p); p.on = 0; G.P.setMatrixAt(p.i, G.Z); G.dirty = 1; continue; }
+        p.st = 2; p.k = -BFX.sink * rand(.6, 1.2);
+      }
+    } else for (let s = 0; s < n; s++) {   // in the air
+      p.vy -= GR * h; const dr = 1 - .05 * h; p.vx *= dr; p.vz *= dr;
+      p.x += p.vx * h; p.y += p.vy * h; p.z += p.vz * h;
+      const wl = p.w.length(); if (wl > 1e-3) { G.q.setFromAxisAngle(G.u.copy(p.w).divideScalar(wl), wl * h); p.q.premultiply(G.q); }
+      const e = bfxExt(p.q, p.sx, p.sy, p.sz), fl = bfxFloor(p.o, p.x, p.y, p.z);
+      if (p.y - e > fl) continue;
+      p.y = fl + e; const vy = p.vy, big = Math.max(p.sx, p.sy, p.sz);
+      if (vy < -BFX.brk && big > BFX.keep && G.made < BFX.budget[G.lv]) {   // a big one that lands hard breaks, and raises dust
+        if (G.dusts++ < 10) bxp(Math.random() < .5 ? 7 : 4, p.x, fl + .6, p.z, rand(-1, 1), rand(.5, 1.5), rand(-1, 1), rand(2.5, 5), 1.5 + big * .4, 3 + big * 1.6, -.2, 1.4, .6);
+        bfxSplit(p, vy); p.on = 0; G.P.setMatrixAt(p.i, G.Z); G.dirty = 1; break;
+      }
+      if (vy < -2.5 && p.nb < 2) { p.vy = -vy * BFX.bounce; p.vx *= BFX.fric; p.vz *= BFX.fric; p.w.multiplyScalar(.5); p.nb++; if (big > 1 && vy < -5 && G.dusts++ < 10) bxp(4, p.x, fl + .4, p.z, rand(-1, 1), rand(.3, 1), rand(-1, 1), rand(2, 3.5), 1, 2 + big * 1.2, -.1, 1.6, .6); continue; }
+      // at rest: it topples onto its broad face (its thinnest side up), as a slab or a panel lies in a heap
+      p.vx = p.vy = p.vz = 0; p.w.set(0, 0, 0); p.st = 1; p.k = 0;
+      const ax = p.sx <= p.sy && p.sx <= p.sz ? 0 : p.sy <= p.sz ? 1 : 2;
+      G.u.set(ax === 0 ? 1 : 0, ax === 1 ? 1 : 0, ax === 2 ? 1 : 0).applyQuaternion(p.q); G.v.set(0, G.u.y < 0 ? -1 : 1, 0);
+      p.qt.setFromUnitVectors(G.u, G.v).multiply(p.q);
+      break;
+    }
+    if (p.on) { G.P.setMatrixAt(p.i, G.M.compose(G.v.set(p.x, p.y, p.z), p.q, G.s.set(p.sx, p.sy, p.sz))); G.dirty = 1; }
+  }
+  if (G.dirty) { G.P.instanceMatrix.needsUpdate = true; G.dirty = 0; }
+  if (G.rdirty) { G.R.instanceMatrix.needsUpdate = true; G.rdirty = 0; }
+  if (G.falls.length) {
+    for (const f of G.falls) {
+      if (S.t < f.T) continue;
+      const d = Math.hypot(f.x - cp.x, f.z - cp.z), k = 1 - (S.t - f.T) / BFX.rumble;
+      if (k > 0 && d < 2500) S.shake = Math.max(S.shake, f.sh * k * (1 - d / 2500));   // the ground shakes as the top lands, and settles
+      if (!f.boom) { f.boom = 1; if (d < 3000 && fx.boom) fx.boom(20 + f.H * .8, d); }
+      if (d < XFX.near && Math.random() < dt * 2.5 * Math.max(0, (f.end - S.t) / (f.end - f.T))) {   // the ruin smoulders: thin smoke and dust from it a while
+        const a = rand(0, TAU), rr = f.r * Math.sqrt(Math.random()) * .8;
+        bxp(Math.random() < .6 ? 3 : 7, f.x + Math.cos(a) * rr, gndY(f.x, f.z) + 2, f.z + Math.sin(a) * rr, rand(-.5, .5), rand(1.5, 3), rand(-.5, .5), rand(6, 10), 2.5, rand(7, 11), -.6, .6, 1);
+      }
+    }
+    G.falls = G.falls.filter(f => S.t < f.end);
+  }
 }
 /* the eye of a soldier among walls: a near plane that keeps them, and inside, never under the floor he stands on (a wall between the
    shoulder and the eye is camClip's) */

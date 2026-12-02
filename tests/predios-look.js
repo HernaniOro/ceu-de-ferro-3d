@@ -1,0 +1,66 @@
+'use strict';
+/* buildings coming down (cf-predios): what the eye sees of it lives in the 3D part of the page (BFX: the pieces that fall and settle, the
+   rubble, the dust), which the harness does not load, so its pieces are run here in the harness's own context, beside the simulation they
+   read. The simulation only marks what a late client is given (S.cbq), so that the view draws those walls with nothing falling; citySync
+   tells the effects what changed from the state it last drew; a piece settles on the slab still standing under it, or on the rubble. */
+const fs = require('fs'), vm = require('vm'), H = require('./harness'), { ok, done } = H;
+const html = fs.readFileSync(H.PAGE, 'utf8');
+console.log('page: ' + H.PAGE);
+if (html.indexOf('function bfxFloor(') < 0) { console.log('no building effects: a page before them'); process.exit(0); }
+const fn = head => { const a = html.indexOf(head); if (a < 0) throw new Error('not found: ' + head); const b = html.indexOf('\n}\n', a); return html.slice(a, b + 3); };
+const obj = head => { const a = html.indexOf(head); if (a < 0) throw new Error('not found: ' + head); return html.slice(a, html.indexOf('\n};\n', a) + 4); };
+const C = H.load({ seed: 3 }), $ = C.$;
+const S = C.sandbox('ww2'), T = S.T, CITY = $('CITY');
+const bldDown = $('bldDown'), bSet = $('bSet'), setObj = $('setObj');
+const sl = (B, L, j, i) => B.oS + ((L - 1) * B.nz + j) * B.nx + i;
+const near = t => T.houses.filter(o => o.B.t === t && o.B.nl >= 2).sort((a, b) => Math.hypot(a.x - T.towns[0].x, a.z - T.towns[0].z) - Math.hypot(b.x - T.towns[0].x, b.z - T.towns[0].z));
+
+console.log('-- the simulation marks what a late client is given, and only that --');
+{
+  const [a, b] = near('row');
+  ok(!!S.cbq && typeof S.cbq.has === 'function' && S.cbq.size === 0, 'a fresh match: nothing marked');
+  bSet(a, 0, 2, null); ok(S.cbq.size === 0, 'a wall holed in the battle is not marked');
+  bSet(a, 1, 2, null, true); ok(S.cbq.has(a.B.off + 1), 'a wall holed in the state a late client is given is (its element)');
+  bldDown(a); ok(!S.cbq.has(-1 - (a.id - T.bid)), 'a building that comes down in the battle is not marked');
+  bldDown(b, true); ok(S.cbq.has(-1 - (b.id - T.bid)) && S.cbq.has('o' + b.id), 'one that came down before the client joined is (the building, and its stage)');
+  ok(S.os[a.id] === 2 && S.os[b.id] === 2 && a.B.down && b.B.down, 'and both are down all the same: the marks change nothing in the simulation');
+}
+
+console.log('-- citySync: what changed, from what the view last drew --');
+{
+  const calls = [], C2 = H.load({ seed: 3 }), S2 = C2.sandbox('ww2'), T2 = S2.T, [o] = T2.houses.filter(o => o.B.t === 'row' && o.B.nl >= 2);
+  vm.runInContext('let gCity = null, camera = { position: { x: 0, y: 0, z: 0 } }; const CLOOK = { lod: 650 }; const cityRedo = () => {}, cityFlush = () => {}, bfxFrame = () => {};\n' +
+    'const bfxEl = (o, g, was, now) => globalThis.$calls.push(["el", o.id, g, was, now]), bfxDown = (o, up) => globalThis.$calls.push(["down", o.id, up.length / 2]);\n' + fn('function citySync() {'), C2);
+  C2.$calls = calls;
+  vm.runInContext('gCity = { list: [], seen: S.cblog.length, st: S.cbs.slice() };', C2);
+  const sync = C2.$('citySync'), B = o.B, bS = C2.$('bSet'), bD = C2.$('bldDown');
+  bS(o, 0, 1, null); sync();
+  ok(calls.length === 1 && calls[0][0] === 'el' && calls[0][3] === 0 && calls[0][4] === 1, 'a wall cracked: told once, from whole to cracked (' + JSON.stringify(calls) + ')');
+  calls.length = 0; bS(o, 0, 3, null); bS(o, 2, 1, null, true); sync();
+  ok(calls.length === 1 && calls[0][3] === 1 && calls[0][4] === 3, 'then gone: from cracked; a wall a late client is given changes with nothing told');
+  calls.length = 0; const standing = [...Array(B.oR).keys()].filter(e => B.kd[e] && S2.cbs[B.off + e] < 3).length; bD(o); sync();
+  ok(calls.length === 1 && calls[0][0] === 'down' && calls[0][2] === standing, 'the building comes down: told once, with every element that still stood (' + calls[0][2] + ' of ' + standing + ')');
+  const [p] = T2.houses.filter(q => q !== o && q.B.t === 'house'); calls.length = 0; bD(p, true); sync();
+  ok(!calls.length && C2.$('gCity').st[p.B.off] === 3, 'one a late client is given comes down with nothing told, and the view keeps its state');
+}
+
+console.log('-- where a piece settles --');
+{
+  vm.runInContext('const gndY = (x, z) => hgt(x, z);\n' + obj('const BFX = {') + fn('function bfxFloor(') + fn('function bfxExt('), C);
+  const bfxFloor = $('bfxFloor'), bfxExt = $('bfxExt'), [o] = near('block').filter(o => o.B.nl >= 3 && S.os[o.id] < 2), B = o.B, P = $('bWorld')(o, B.bw * 1.5, 0, B.bd * .5, {});
+  const y1 = o.y + B.sh + .04, y2 = o.y + 2 * B.sh + .04;
+  ok(Math.abs(bfxFloor(o, P.x, o.y + B.sh * 2.5, P.z) - y2) < 1e-6, 'over the second floor: on it');
+  bSet(o, sl(B, 2, 0, 1), 3, null);
+  ok(Math.abs(bfxFloor(o, P.x, o.y + B.sh * 2.5, P.z) - y1) < 1e-6, 'that slab gone: on the one under it');
+  bSet(o, sl(B, 1, 0, 1), 3, null);
+  const r = B.oR + 0 * B.nx + 1, fl = bfxFloor(o, P.x, o.y + B.sh * 2.5, P.z);
+  ok(Math.abs(fl - (o.y + CITY.rub[S.cbs[B.off + r]] * .9)) < 1e-6, 'both gone: on its rubble, as high as the rubble drawn there (' + fl.toFixed(2) + ' m, the footing at ' + o.y.toFixed(2) + ')');
+  const out = $('bWorld')(o, -6, 0, B.bd * .5, {});
+  ok(Math.abs(bfxFloor(o, out.x, o.y + 3, out.z) - $('hgt')(out.x, out.z)) < 1e-6, 'out of its footprint: the ground');
+  const q = { x: 0, y: 0, z: 0, w: 1 }, h = Math.SQRT1_2;
+  ok(Math.abs(bfxExt(q, 2, 3, 4) - 1.5) < 1e-9 && Math.abs(bfxExt({ x: 0, y: 0, z: h, w: h }, 2, 3, 4) - 1) < 1e-9, 'a box lies on its lowest corner: half its height upright, half its width on its side');
+  const Bx = $('BFX');
+  ok(Bx.pl.every((n, i) => !i || n > Bx.pl[i - 1]) && Bx.rl.every((n, i) => !i || n > Bx.rl[i - 1]) && Bx.budget[0] <= 80, 'fewer pieces on Baixa: the lighter path (' + Bx.pl + ' in the air, ' + Bx.rl + ' left)');
+  ok(Bx.modes.length === 3 && Bx.modes[Bx.mode], 'three looks, one picked (' + Bx.mode + ')');
+}
+done();

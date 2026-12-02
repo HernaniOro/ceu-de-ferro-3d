@@ -67016,7 +67016,7 @@ function updateCamera(dt) {
     }
     if (seat) {   // the gun's recoil kicks the sight up; automatic fire and hits rattle it
       const a0 = p.arms[0], a1 = p.arms[1], ts = S.t - a0.t, big = a0.d.k === 'shell' || a0.d.k === 'how', fr = camera.fov / 57.3;
-      const j = (S.shake * .012 + (big ? (ts < .3 ? .012 * (1 - ts / .3) : 0) : ts < .1 ? .0035 : 0) + (a1 && S.t - a1.t < .1 ? .003 : 0) + hit * .02) * fr * calm;
+      const j = ((XSH.on ? 0 : S.shake * .012) + (big ? (ts < .3 ? .012 * (1 - ts / .3) : 0) : ts < .1 ? .0035 : 0) + (a1 && S.t - a1.t < .1 ? .003 : 0) + hit * .02) * fr * calm;
       camSt.eye.x = e.x; camSt.eye.y = e.y; camSt.eye.z = e.z;
       camera.rotateX((big && ts < .6 ? fr * (seat.free ? .02 : .06) * Math.exp(-ts * 8) * calm : 0) + rand(-j, j)); camera.rotateY(rand(-j, j));
     }
@@ -67027,7 +67027,7 @@ function updateCamera(dt) {
     else if (S.aim) { const a = S.aim.d; ty = clamp(Math.atan2(dot(a, r), dot(a, f)), -1.92, 1.92); tp = clamp(Math.asin(clamp(dot(a, u), -1, 1)), -1.05, 1.05); k = 60; }
     k = 1 - Math.exp(-dt * k); camSt.hy += (ty - camSt.hy) * k; camSt.hp += (tp - camSt.hp) * k;
     const v = p.V / p.def.vmax, buf = p.stall ? .011 : Math.abs(p.aoa) > p.def.as * .85 ? .004 : 0;   // buffet near the stall, guns, hits, and the airframe humming with speed
-    const j = (.0005 * v * v + S.shake * .012 + buf + (S.t - p.shotT < .09 ? .003 : 0) + hit * .03) * calm, q = j * .35;
+    const j = (.0005 * v * v + (XSH.on ? 0 : S.shake * .012) + buf + (S.t - p.shotT < .09 ? .003 : 0) + hit * .03) * calm, q = j * .35;
     e.x = p.x + f.x * ex + u.x * ey; e.y = p.y + f.y * ex + u.y * ey; e.z = p.z + f.z * ex + u.z * ey;
     const jx = rand(-q, q), jy = rand(-q, q), jz = rand(-q, q);
     cp.set(e.x + f.x * jx + u.x * jy + r.x * jz, e.y + f.y * jx + u.y * jy + r.y * jz, e.z + f.z * jx + u.z * jy + r.z * jz);
@@ -67056,7 +67056,7 @@ function updateCamera(dt) {
     }
     camera.fov = 60 + clamp(p.V / p.def.vmax - .5, 0, .8) * 16;
   }
-  const sh = seat ? 0 : S.shake + (p === S.my && !p.dead && p.stall ? .25 : 0);
+  const sh = seat ? 0 : (XSH.on ? 0 : S.shake) + (p === S.my && !p.dead && p.stall ? .25 : 0);   // the bursts' tremor: xShakeCam, below
   if (sh > 0) { cp.x += rand(-sh, sh); cp.y += rand(-sh, sh); cp.z += rand(-sh, sh); }
   if (p.heli && p === S.my && !p.dead && camSt.hz) {   // the sight: from over the mast along the aim, on the very line the gun and the missile converge on
     const a = S.aim ? S.aim.d : p.f; camera.fov = HZ[camSt.hz]; camSt.sens = camera.fov / 60;
@@ -67070,6 +67070,7 @@ function updateCamera(dt) {
   bldCam(p);
   camClip(p, seat, dt);
   if (S.aim) S.aim.o = p === S.my && p.man && !p.dead && !seat ? { x: cp.x, y: cp.y, z: cp.z } : null;   // where the cross looks from, for the round on foot (aimConv)
+  xShakeCam(p, seat);
   camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   skyDome.position.copy(cp);
   S.ear.x = cp.x; S.ear.y = cp.y; S.ear.z = cp.z;
@@ -70915,12 +70916,13 @@ $('#btnSound').addEventListener('click', () => sndSet(!A.on));
    match is always a room on the server (launch: net), so the world goes on behind it; before, setPause gave up online and P and Esc showed
    nothing. Meanwhile the keys and the mouse are the menu's.
    OPT: the player's own settings, kept in this browser (OPT.key): sens, the mouse's sensitivity (x over the view's camSt.sens); vol, the
-   volume (0..1, the master's .6 at 1); snd, the sound on (A.on; it was not kept). The options box (#optBox: these, and the graphics'
+   volume (0..1, the master's .6 at 1); snd, the sound on (A.on; it was not kept); shake, the screen's tremor under bursts (0..1, XSH; its
+   own "reduzir movimento" quarter still applies). The options box (#optBox: these, and the graphics'
    quality, which was hidden in Partida) is one element, shown by the hangar's Opções chip and in the pause menu */
-const OPT = { key: 'ceu-de-ferro-3d-opcoes', sens: 1, vol: 1, snd: true, lim: [.25, 3] };
-try { const o = JSON.parse(localStorage.getItem(OPT.key) || '{}'); if (o.sens > 0) OPT.sens = clamp(+o.sens, OPT.lim[0], OPT.lim[1]); if (o.vol >= 0) OPT.vol = clamp(+o.vol, 0, 1); if (o.snd === false) OPT.snd = false; } catch (e) {}
+const OPT = { key: 'ceu-de-ferro-3d-opcoes', sens: 1, vol: 1, snd: true, shake: 1, lim: [.25, 3] };
+try { const o = JSON.parse(localStorage.getItem(OPT.key) || '{}'); if (o.sens > 0) OPT.sens = clamp(+o.sens, OPT.lim[0], OPT.lim[1]); if (o.vol >= 0) OPT.vol = clamp(+o.vol, 0, 1); if (o.snd === false) OPT.snd = false; if (o.shake >= 0) OPT.shake = clamp(+o.shake, 0, 1); } catch (e) {}
 A.on = OPT.snd; A.vol = OPT.vol;
-function optSave() { try { localStorage.setItem(OPT.key, JSON.stringify({ sens: OPT.sens, vol: OPT.vol, snd: OPT.snd })); } catch (e) {} }
+function optSave() { try { localStorage.setItem(OPT.key, JSON.stringify({ sens: OPT.sens, vol: OPT.vol, snd: OPT.snd, shake: OPT.shake })); } catch (e) {} }
 function sndSet(on) {
   A.on = OPT.snd = !!on; optSave(); optSync();
   if (A.ctx) A.master.gain.value = sndGain(); else if (A.on && playMode === 'play') audioInit();
@@ -70929,6 +70931,7 @@ const optBox = (() => {
   const b = document.createElement('div'); b.className = 'opt'; b.id = 'optBox';
   b.innerHTML = '<p class="hg-setl">Mouse</p><label class="opt-r"><span>Sensibilidade</span><input type="range" id="optSens" min="' + OPT.lim[0] + '" max="' + OPT.lim[1] + '" step="0.05"><output id="optSensV"></output></label>'
     + '<p class="hg-setl">Som</p><label class="opt-c"><input type="checkbox" id="optSnd"><span>Som ligado</span></label><label class="opt-r"><span>Volume</span><input type="range" id="optVol" min="0" max="100" step="5"><output id="optVolV"></output></label>'
+    + '<p class="hg-setl">Conforto</p><label class="opt-r"><span>Tremor da tela</span><input type="range" id="optShake" min="0" max="100" step="5"><output id="optShakeV"></output></label>'
     + '<p class="hg-setl">Gráficos</p><p class="opt-n" id="optGfxN"></p>';
   return b;
 })();
@@ -70937,12 +70940,14 @@ function optSync() {
   optBox.querySelector('#optSens').value = OPT.sens; optBox.querySelector('#optSensV').textContent = n2(OPT.sens) + '×';
   optBox.querySelector('#optVol').value = Math.round(OPT.vol * 100); optBox.querySelector('#optVolV').textContent = Math.round(OPT.vol * 100) + '%';
   optBox.querySelector('#optVol').disabled = !A.on; optBox.querySelector('#optSnd').checked = A.on;
+  optBox.querySelector('#optShake').value = Math.round(OPT.shake * 100); optBox.querySelector('#optShakeV').textContent = OPT.shake > 0 ? Math.round(OPT.shake * 100) + '%' : 'sem tremor';
   $('#btnSound').textContent = A.on ? 'Som ligado' : 'Som desligado';
   optBox.querySelector('#optGfxN').textContent = playMode === 'play' ? 'A qualidade escolhida vale a partir da próxima partida.' : 'Placa de vídeo integrada: baixa. Placa dedicada: alta.';
 }
 optBox.querySelector('#optSens').addEventListener('input', e => { OPT.sens = clamp(+e.target.value || 1, OPT.lim[0], OPT.lim[1]); optSave(); optSync(); });
 optBox.querySelector('#optVol').addEventListener('input', e => { A.vol = OPT.vol = clamp((+e.target.value || 0) / 100, 0, 1); optSave(); optSync(); if (A.ctx) A.master.gain.value = sndGain(); });
 optBox.querySelector('#optSnd').addEventListener('change', e => sndSet(e.target.checked));
+optBox.querySelector('#optShake').addEventListener('input', e => { OPT.shake = clamp((+e.target.value || 0) / 100, 0, 1); optSave(); optSync(); });
 $('#optHome').append(optBox); optSync();
 /* the hangar's Opções panel, as the Controles one: its chip, its button, Esc */
 function optPanel(v) {
@@ -74673,26 +74678,81 @@ const XFX = {
   light: [.8, 1.6, 2.6, 3.6, 4.5], lightL: [.12, .18, .28, .45, .6], shell: [0, 0, 1.6, 2.4, 3.2],
   burn: [0, 0, 0, 25, 50], mH: [0, 0, 0, 2.2, 2.8], mL: [0, 0, 0, 70, 130], merge: 10,
   hurt: [.5, .25], wreck: 22, bld: 45, near: 2500,
-  sc: null, S: null, lv: -1, t: 0, i: 0, p: null, err: 0
+  /* cf-explosoes 2: deb, chunks of earth or rubble that tumble, bounce once and settle (a pool of debN by quality, lit as the world); spk, sparks
+     drawn as streaks along their flight (spkN); gr, the dust front that runs over the ground (a ring, grT s; grN of them); atlas, the smoke's
+     flipbook (4 shapes x 4 ages, its side in px by quality) with the normals the sun lights; soft, m over which a sprite fades into the ground */
+  deb: [3, 7, 12, 18, 26], debS: [.12, .22, .38, .55, .75], debN: [40, 120, 220], spk: [8, 14, 22, 30, 40], spkN: [60, 160, 300],
+  gr: [0, .6, 1, 1.25, 1.5], grT: [0, .45, .6, .8, 1], grN: 6, atlas: [256, 512, 512], trail: [0, 0, 2, 3, 4],
+  sty: 'real', sc: null, S: null, lv: -1, t: 0, i: 0, p: null, err: 0
 };
-const XST = 16;   // a particle's floats: x y z, vx vy vz, t, L, s0 s1 (its size from and to), k (its kind), g (gravity; < 0 rises), dr (drag), w (wind), gy (it dies under), sd
+/* the look's direction (cf-explosoes 2), every count and time above scaled by it: fire (the fireball's size and count) and fireL (how long it
+   burns before the smoke takes over), smoke and smL (the column's count and how long it lingers), debris, spark, flash (the light), veil (a
+   white flash over the screen for a burst close by, 0 none), shake (the ground's tremor), ring (the dust front) */
+const XSTY = {
+  cine: { fire: 1.35, fireL: 1.2, smoke: 1.3, smL: 1.5, debris: 1.6, spark: 1.6, flash: 1.5, veil: .4, shake: 1.5, ring: 1.25 },
+  real: { fire: 1, fireL: .85, smoke: 1.15, smL: 1.35, debris: 1, spark: 1, flash: 1, veil: .18, shake: 1, ring: 1 },
+  leve: { fire: .9, fireL: .9, smoke: .8, smL: .9, debris: .4, spark: .6, flash: .8, veil: 0, shake: .7, ring: .7 } };
+const xSty = () => XSTY[XFX.sty] || XSTY.real;
+const XST = 17;   // a particle's floats: x y z, vx vy vz, t, L, s0 s1 (its size from and to), k (its kind), g (gravity; < 0 rises), dr (drag), w (wind), gy (it dies under), sd, gh (the ground under its birth, for the soft edge)
 const XNR = 4, XNS = 20, XNV = 1 + XNR * XNS;   // a mark's disc: rings and sectors
 const xCls = r => { const c = XFX.cut; return r < c[0] ? 0 : r < c[1] ? 1 : r < c[2] ? 2 : r < c[3] ? 3 : 4; };
-const XV = 'attribute float size; attribute float sd; attribute vec4 pc; varying vec4 vc; varying float vs; varying float vf; varying vec3 vSun; uniform float scale; uniform float fN; uniform float fF; uniform vec3 sunW;' +
-  'void main(){ vc = pc; vs = sd; vec4 mv = modelViewMatrix * vec4(position, 1.0); vSun = normalize((viewMatrix * vec4(sunW, 0.0)).xyz); gl_PointSize = clamp(size * scale / max(-mv.z, 0.1), 1.5, 640.0); vf = smoothstep(fN, fF, -mv.z); gl_Position = projectionMatrix * mv; }';
+const XV = 'attribute float size; attribute float sd; attribute vec4 pc; attribute float ag; attribute float gh; varying vec4 vc; varying float vs; varying float vf; varying vec3 vSun; uniform float scale; uniform float fN; uniform float fF; uniform vec3 sunW; uniform float uT;' +
+  'varying float va; varying vec2 vRot; varying float vWy; varying float vHalf; varying float vNear; void main(){ vc = pc; vs = sd; va = ag; vec4 mv = modelViewMatrix * vec4(position, 1.0); vSun = normalize((viewMatrix * vec4(sunW, 0.0)).xyz); float ps = size * scale / max(-mv.z, 0.1); gl_PointSize = clamp(ps, 1.5, 640.0); vf = smoothstep(fN, fF, -mv.z);' +
+  ' float an = (1.0 - step(1.5, sd)) * (fract(sd * 7.31) * 6.2832 + uT * (fract(sd * 3.7) - 0.5) * 0.8); vRot = vec2(cos(an), sin(an));' +
+  ' vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz; vec3 dv = normalize(wp - cameraPosition); vWy = wp.y - gh; vHalf = 0.5 * size * min(1.0, gl_PointSize / max(ps, 0.001)) * sqrt(max(0.0, 1.0 - dv.y * dv.y)) + 0.001;' +
+  ' vNear = smoothstep(0.5, 0.5 + size * 0.7, -mv.z); gl_Position = projectionMatrix * mv; }';
 /* the fire's sprites (sd 2 and up, xFrame) are flames: narrow at the top, hot at the foot, their edge torn by the noise; the rest round.
-   the smoke and the dust: a ball lit by the sun (sunK of it; the old light from above at night and under rain), its normal bent by the puff's own
-   noise so that it billows, and darker where it is thick */
-const XF = add => 'varying vec4 vc; varying float vs; varying float vf; varying vec3 vSun; uniform vec3 fC; uniform float amb; uniform float sunK;' +
+   the smoke and the dust (cf-explosoes 2): a puff of the flipbook (xAtlas: one of 4 shapes, its age crossfading 4 stages from a tight ball to
+   a torn wisp), turned by its seed and slowly spinning, lit by the sun through the puff's own normals (sunK of it; the old light from above at
+   night and under rain) and darker where it is thick; young black smoke (ag past 2) glows from under with the fire it rose from. Every sprite
+   fades where it meets the ground (vWy: the height of the pixel over the ground the particle was born on, the soft edge) and as the eye
+   goes into it (vNear), instead of the hard line and the wall of grey */
+const XF = add => 'varying vec4 vc; varying float vs; varying float vf; varying vec3 vSun; uniform vec3 fC; uniform float amb; uniform float sunK; uniform sampler2D atlas;' +
+  'varying float va; varying vec2 vRot; varying float vWy; varying float vHalf; varying float vNear;' +
   'float xh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }' +
   'float xn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(xh(i), xh(i + vec2(1.0, 0.0)), f.x), mix(xh(i + vec2(0.0, 1.0)), xh(i + vec2(1.0, 1.0)), f.x), f.y); }' +
+  'vec4 xbook(vec2 uv, float age){ float st = clamp(age, 0.0, 0.999) * 3.0, s0 = floor(st), row = floor(fract(vs * 5.13) * 4.0); uv = clamp(uv, 0.02, 0.98);' +
+  ' return mix(texture2D(atlas, (vec2(s0, row) + uv) * 0.25), texture2D(atlas, (vec2(min(s0 + 1.0, 3.0), row) + uv) * 0.25), st - s0); }' +
   'void main(){ vec2 p = gl_PointCoord - 0.5; float d = length(p) * 2.0; if (d > 1.0) discard;' +
+  ' float soft = clamp((vWy + (0.5 - gl_PointCoord.y) * 2.0 * vHalf) / max(0.35, vHalf * 0.45), 0.0, 1.0) * vNear;' +
   ' float n = 0.62 * xn(p * 4.0 + vs * 17.0) + 0.38 * xn(p * 9.0 - vs * 11.0);' +
   (add ? ' float fl = step(1.5, vs); vec2 q = vec2(p.x * (1.0 + fl * 1.5 * clamp(0.25 - p.y * 2.0, 0.0, 1.25)), p.y - fl * 0.06); float df = mix(d, length(q) * 2.0 + (n - 0.5) * 0.45, fl);' +
-      ' float a = vc.a * (1.0 - smoothstep(0.0, 1.0, df)) * (0.7 + 0.6 * n); gl_FragColor = vec4(vc.rgb * (1.0 + fl * 0.4 * p.y) * (1.0 - vf * 0.85), a); }'
-    : ' float a = vc.a * (1.0 - smoothstep(0.25 + 0.35 * n, 1.0, d)) * (0.55 + 0.75 * n);' +
-      ' vec3 nn = normalize(vec3(p.x * 2.0 + (n - 0.5) * 0.9, -p.y * 2.0 + (n - 0.5) * 0.9, sqrt(max(0.0, 1.0 - d * d)) + 0.2)); float w = dot(nn, vSun) * 0.5 + 0.5;' +
-      ' vec3 c = vc.rgb * amb * mix(1.12 - 0.4 * gl_PointCoord.y, (0.5 + 0.72 * w) * (1.08 - 0.16 * n), sunK); gl_FragColor = vec4(mix(c, fC, vf), min(a, 1.0)); }');
+      ' float tb = fl > 0.5 ? 0.55 + 0.9 * xbook(p + 0.5, fract(va)).a : 1.0;' +
+      ' float a = vc.a * (1.0 - smoothstep(0.0, 1.0, df)) * (0.7 + 0.6 * n) * tb * soft; gl_FragColor = vec4(vc.rgb * (1.0 + fl * 0.4 * p.y) * (1.0 - vf * 0.85), a); }'
+    : ' vec2 q0 = vec2(p.x * vRot.x - p.y * vRot.y, p.x * vRot.y + p.y * vRot.x); float hot = step(2.0, va); vec4 tx = xbook(q0 + 0.5, va - 2.0 * hot);' +
+      ' float a = vc.a * tx.a * 1.3 * (1.0 - smoothstep(0.85, 1.0, d)) * soft; if (a < 0.004) discard;' +
+      ' vec2 tn = tx.rg * 2.0 - 1.0; tn = vec2(tn.x * vRot.x + tn.y * vRot.y, -tn.x * vRot.y + tn.y * vRot.x);' +
+      ' vec3 nn = normalize(vec3(p.x * 1.4 + tn.x * 0.9, -p.y * 1.4 - tn.y * 0.9, sqrt(max(0.0, 1.0 - d * d)) * 0.8 + 0.25)); float w = dot(nn, vSun) * 0.5 + 0.5;' +
+      ' vec3 c = vc.rgb * amb * mix(1.12 - 0.4 * gl_PointCoord.y, (0.42 + 0.82 * w) * (1.12 - 0.3 * tx.a), sunK);' +
+      ' float ht = hot * clamp(1.0 - (va - 2.0) * 4.0, 0.0, 1.0); c += vec3(1.0, 0.42, 0.12) * ht * ht * gl_PointCoord.y * (0.4 + tx.a) * 1.1;' +
+      ' gl_FragColor = vec4(mix(c, fC, vf), min(a, 1.0)); }');
+/* the flipbook of the smoke (cf-explosoes 2), made once (a DataTexture, mipmapped): 4 rows of shapes, 4 columns of ages (a tight billowing ball that loosens
+   into a torn wisp); alpha the density, red and green the normal of the puff's surface (from the density's slope), for the sun */
+function xAtlas(N) {
+  if (XFX.atl && XFX.atl.N === N) return XFX.atl.tex;
+  const C = N / 4, D = new Uint8Array(N * N * 4), den = new Float32Array(N * N);
+  const h3 = (x, y, z) => { const n = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return n - Math.floor(n); };
+  const vn = (x, y, z) => {
+    const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z); let u = x - i, v = y - j, w = z - k; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); w = w * w * (3 - 2 * w);
+    const L = (a, b, t) => a + (b - a) * t;
+    return L(L(L(h3(i, j, k), h3(i + 1, j, k), u), L(h3(i, j + 1, k), h3(i + 1, j + 1, k), u), v), L(L(h3(i, j, k + 1), h3(i + 1, j, k + 1), u), L(h3(i, j + 1, k + 1), h3(i + 1, j + 1, k + 1), u), v), w);
+  };
+  const fbm = (x, y, z) => .5 * vn(x, y, z) + .27 * vn(x * 2.03, y * 2.03, z * 1.7) + .15 * vn(x * 4.1, y * 4.1, z * 2.3) + .08 * vn(x * 8.3, y * 8.3, z * 3.1);
+  for (let r = 0; r < 4; r++) for (let s = 0; s < 4; s++) for (let y = 0; y < C; y++) for (let x = 0; x < C; x++) {
+    const u = (x + .5) / C * 2 - 1, v = (y + .5) / C * 2 - 1, z = r * 9.7 + s * .45, f = 2.6 + s * .5;
+    const b = fbm(u * f + r * 3.1, v * f - r * 1.7, z), w = fbm(u * f * 2.2 - 5, v * f * 2.2 + 3, z + 4);
+    const rr = Math.hypot(u, v) / (.78 + .05 * s) - (b - .5) * (.55 + .2 * s), core = clamp(1 - sstep(.35 - .08 * s, 1, rr), 0, 1);
+    den[(s * C + x) + (r * C + y) * N] = clamp(core * (.55 + .9 * b) * (1 - .18 * s) * (s > 1 ? .7 + .6 * w : 1), 0, 1) ** (1 + .25 * s);
+  }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const at = (a, b) => den[clamp(a, 0, N - 1) + clamp(b, 0, N - 1) * N], i = (y * N + x) * 4, k = 2.2;
+    let nx = -(at(x + 1, y) - at(x - 1, y)) * k * C / 32, ny = -(at(x, y + 1) - at(x, y - 1)) * k * C / 32; const l = Math.hypot(nx, ny, 1); nx /= l; ny /= l;
+    D[i] = Math.round((nx * .5 + .5) * 255); D[i + 1] = Math.round((ny * .5 + .5) * 255); D[i + 2] = 255; D[i + 3] = Math.round(den[x + y * N] * 255);
+  }
+  if (typeof THREE === 'undefined') return D;   // the tests read the pixels
+  const tex = new THREE.DataTexture(D, N, N, THREE.RGBAFormat); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.needsUpdate = true;
+  XFX.atl = { N, tex }; return tex;
+}
 /* the scorch: a dark pit, a lighter lip of thrown earth, rays of soot past it; one texture for every mark, made once */
 function xTex() {
   if (XFX.tex) return XFX.tex;
@@ -74710,13 +74770,15 @@ function xTex() {
   g.putImageData(im, 0, 0);
   return (XFX.tex = new THREE.CanvasTexture(cv));
 }
+const XATT = ['position', 'pc', 'size', 'sd', 'ag', 'gh'];
 function xPts(n, add, u) {
-  const ge = new THREE.BufferGeometry(), T = { pos: new Float32Array(n * 3), pc: new Float32Array(n * 4), sz: new Float32Array(n), sd: new Float32Array(n), n: 0, max: n };
+  const ge = new THREE.BufferGeometry(), T = { pos: new Float32Array(n * 3), pc: new Float32Array(n * 4), sz: new Float32Array(n), sd: new Float32Array(n), ag: new Float32Array(n), gh: new Float32Array(n), n: 0, max: n };
   ge.setAttribute('position', new THREE.BufferAttribute(T.pos, 3)); ge.setAttribute('pc', new THREE.BufferAttribute(T.pc, 4));
   ge.setAttribute('size', new THREE.BufferAttribute(T.sz, 1)); ge.setAttribute('sd', new THREE.BufferAttribute(T.sd, 1));
-  for (const k of ['position', 'pc', 'size', 'sd']) ge.attributes[k].setUsage(THREE.DynamicDrawUsage);
+  ge.setAttribute('ag', new THREE.BufferAttribute(T.ag, 1)); ge.setAttribute('gh', new THREE.BufferAttribute(T.gh, 1));
+  for (const k of XATT) ge.attributes[k].setUsage(THREE.DynamicDrawUsage);
   const m = new THREE.Points(ge, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending,
-    uniforms: { scale: sparks.material.uniforms.scale, fN: u.fN, fF: u.fF, fC: u.fC, amb: u.amb, sunW: sparks.material.uniforms.sunW || { value: new THREE.Vector3(0, 1, 0) }, sunK: sparks.material.uniforms.sunK || { value: 0 } }, vertexShader: XV, fragmentShader: XF(add) }));
+    uniforms: { scale: sparks.material.uniforms.scale, fN: u.fN, fF: u.fF, fC: u.fC, amb: u.amb, uT: u.uT, atlas: u.atlas, sunW: sparks.material.uniforms.sunW || { value: new THREE.Vector3(0, 1, 0) }, sunK: sparks.material.uniforms.sunK || { value: 0 } }, vertexShader: XV, fragmentShader: XF(add) }));
   m.frustumCulled = false; m.renderOrder = add ? 3 : 2; T.m = m; return T;
 }
 /* the pools of this scene, by the hangar's quality */
@@ -74724,7 +74786,7 @@ function xInit() {
   if (XFX.g) kill(XFX.g);
   const lv = clamp(GFX.lv | 0, 0, 2), N = XFX.n[lv], nm = XFX.mush[lv], g = new THREE.Group();
   Object.assign(XFX, { g, lv, N, sc: scene, S, t: S.t, i: 0, p: new Float32Array(N * XST) });
-  const u = XFX.u = { fN: { value: 1e9 }, fF: { value: 2e9 }, fC: { value: new THREE.Color() }, amb: { value: 1 } };
+  const u = XFX.u = { fN: { value: 1e9 }, fF: { value: 2e9 }, fC: { value: new THREE.Color() }, amb: { value: 1 }, uT: { value: 0 }, atlas: { value: xAtlas(XFX.atlas[lv]) } };
   XFX.B = xPts(N + nm * 100, false, u); XFX.A = xPts(N + nm * 12, true, u); g.add(XFX.B.m, XFX.A.m);
   XFX.M = []; for (let i = 0; i < nm; i++) XFX.M.push({ on: false, x: 0, y: 0, z: 0, r: 0, H: 0, H0: 0, Rc: 0, Rc0: 0, t: 0, L: 0, sd: 0 });
   XFX.L = []; for (let i = 0; i < XFX.lights[lv]; i++) { const l = new THREE.PointLight(0xffa050, 0, 100, 2); l.userData.i0 = 0; l.userData.t = 1; l.userData.L = 1; g.add(l); XFX.L.push(l); }
@@ -74747,6 +74809,7 @@ function xInit() {
     m.visible = false; m.renderOrder = 1; m.userData = { t: 0, L: 0, R: 0, o: 0 }; g.add(m); XFX.K.push(m);
   }
   XFX.E = []; for (let i = 0; i < 24; i++) XFX.E.push({ on: false, x: 0, y: 0, z: 0, r: 0, t: 0, L: 0 });
+  xInit2(g, lv);
   scene.add(g);
 }
 const XD = [0, 0, 0];
@@ -74755,8 +74818,10 @@ const xDir = up => { const a = Math.random() * TAU, s = up ? rand(.12, 1) : rand
 function xp(k, x, y, z, vx, vy, vz, L, s0, s1, g, dr, w, t0, gy) {
   const P = XFX.p, j = XFX.i * XST; XFX.i = (XFX.i + 1) % XFX.N;
   P[j] = x; P[j + 1] = y; P[j + 2] = z; P[j + 3] = vx; P[j + 4] = vy; P[j + 5] = vz; P[j + 6] = t0 || 0; P[j + 7] = L; P[j + 8] = s0; P[j + 9] = s1;
-  P[j + 10] = k; P[j + 11] = g; P[j + 12] = dr; P[j + 13] = w; P[j + 14] = gy === undefined ? -1e9 : gy; P[j + 15] = Math.random();
+  P[j + 10] = k; P[j + 11] = g; P[j + 12] = dr; P[j + 13] = w; P[j + 14] = gy === undefined ? -1e9 : gy; P[j + 15] = Math.random(); P[j + 16] = xGnd(x, z);
 }
+/* the ground under a point for the soft edge: the land, or the water over it */
+const xGnd = (x, z) => { const T = S && S.T; if (!T) return -1e4; const h = hgt(x, z); return T.WL !== undefined && h < T.WL ? T.WL : h; };
 function xBlast(x, y, z, r) {
   if (!XFX.on || !scene || !camera || !S || typeof sparks === 'undefined' || !sparks) return false;
   if (XFX.sc !== scene || XFX.S !== S || XFX.lv !== clamp(GFX.lv | 0, 0, 2) || !XFX.p) xInit();
@@ -74764,9 +74829,9 @@ function xBlast(x, y, z, r) {
   if (gnd && !wet && (c >= 3 || d < F.mfar)) xMark(x, z, r, c);
   if (c >= 3 && gnd) xMush(x, wet ? S.T.WL : gy, z, r, c);
   if (c < 3 && d > F.far) return true;
-  const q = F.q[F.lv] * (d < 1500 ? 1 : d < 3500 ? .6 : .35), n = a => Math.max(a[c] ? 1 : 0, Math.round(a[c] * q)), hm = Math.min(70, r * F.up[c] * .65), vu = Math.sqrt(2 * GR * hm);
+  const St = xSty(), q = F.q[F.lv] * (d < 1500 ? 1 : d < 3500 ? .6 : .35), n = (a, k) => Math.max(a[c] ? 1 : 0, Math.round(a[c] * q * (k || 1))), hm = Math.min(70, r * F.up[c] * .65), vu = Math.sqrt(2 * GR * hm);
   xp(0, x, y + r * .1, z, 0, 0, 0, F.lightL[c] + .06, r * .9, r * 2.2, 0, 0, 0);   // the flash
-  for (let i = 0, m = n(F.fire); i < m; i++) { const D = xDir(gnd), v = r * rand(.5, 1.1) * 1.2; xp(1, x + rand(-.1, .1) * r, y + r * .05, z + rand(-.1, .1) * r, D[0] * v, D[1] * v, D[2] * v, (.35 + .25 * c) * rand(.7, 1.25), r * .22, r * rand(.45, .65), -2 - c, 3.5, .3); }
+  for (let i = 0, m = n(F.fire, St.fire); i < m; i++) { const D = xDir(gnd), v = r * rand(.5, 1.1) * 1.2; xp(1, x + rand(-.1, .1) * r, y + r * .05, z + rand(-.1, .1) * r, D[0] * v, D[1] * v, D[2] * v, (.35 + .25 * c) * rand(.7, 1.25) * St.fireL, r * .22, r * rand(.45, .65) * Math.sqrt(St.fire), -2 - c, 3.5, .3); }
   for (let i = 0, m = n(F.ember); i < m; i++) { const D = xDir(gnd), v = r * rand(.8, 2.2) * .9 + 8; xp(2, x, y + .5, z, D[0] * v, D[1] * v, D[2] * v, rand(.6, 1.6) + c * .15, .35 + r * .012, 0, GR, .5, 0, 0, gnd ? gy - .5 : -1e9); }
   if (gnd && !wet) {
     for (let i = 0, m = n(F.dirt); i < m; i++) { const D = xDir(true), vy = vu * rand(.5, 1), vh = vu * rand(.15, .55); xp(5, x + D[0] * r * .1, y + .3, z + D[2] * r * .1, D[0] * vh, vy, D[2] * vh, Math.min(8, 2 * vy / GR + .6), rand(.25, .6) + r * .015, 0, GR, .15, 0, 0, gy - .5); }
@@ -74777,16 +74842,17 @@ function xBlast(x, y, z, r) {
     xp(wet ? 6 : 4, x + Math.cos(a) * r * .15, (wet ? S.T.WL : gy) + 1.2, z + Math.sin(a) * r * .15, Math.cos(a) * v, rand(.3, 1.5), Math.sin(a) * v, rand(1.4, 2.4) + c * .5, r * .18, r * rand(.6, .85), 0, 2.6, .5);
   }
   if (wet) for (let i = 0, m = n(F.dirt); i < m; i++) { const D = xDir(true), vy = vu * rand(.6, 1.1), vh = vu * rand(.05, .25); xp(6, x, S.T.WL + .5, z, D[0] * vh, vy, D[2] * vh, 2 * vy / GR + .4, r * .06 + .5, r * .2, GR, .4, 0); }
-  for (let i = 0, m = n(F.smoke); i < m; i++) {   // the column: staggered so that it keeps rising a while after the burst; on the ground two puffs in three are of earth (8)
+  for (let i = 0, m = n(F.smoke, St.smoke); i < m; i++) {   // the column: staggered so that it keeps rising a while after the burst; on the ground two puffs in three are of earth (8)
     xp(gnd && !wet && i % 3 ? 8 : 3, x + rand(-.2, .2) * r, y + r * .15, z + rand(-.2, .2) * r, rand(-1, 1) * r * .05, gnd ? rand(2, 5) + r * .08 : rand(-1, 2), rand(-1, 1) * r * .05,
-      F.smL[c] * rand(.75, 1.25), r * .3, r * rand(1, 1.5) * (c >= 3 ? .8 : 1), gnd ? -(1.2 + .5 * c) : -.5, .7, 1, -rand(0, .25 + .35 * c));
+      F.smL[c] * rand(.75, 1.25) * St.smL, r * .3, r * rand(1, 1.5) * (c >= 3 ? .8 : 1), gnd ? -(1.2 + .5 * c) : -.5, .7, 1, -rand(0, .25 + .35 * c));
   }
   if (F.L.length && d < 3000) {   // the light of the flash: the free one, or the faintest
     let l = F.L[0]; for (const o of F.L) if (o.userData.i0 * Math.max(0, 1 - o.userData.t / o.userData.L) < l.userData.i0 * Math.max(0, 1 - l.userData.t / l.userData.L)) l = o;
-    l.position.set(x, y + r * .3 + 2, z); l.distance = r * 7 + 30; Object.assign(l.userData, { i0: F.light[c], t: 0, L: F.lightL[c] });
+    l.position.set(x, y + r * .3 + 2, z); l.distance = r * 7 + 30; Object.assign(l.userData, { i0: F.light[c] * St.flash, t: 0, L: F.lightL[c] });
   }
   if (F.shell[c] && d < 5000) { let h = F.H[0]; for (const o of F.H) if (o.userData.t / o.userData.T > h.userData.t / h.userData.T) h = o; h.position.set(x, gnd ? gy : y, z); Object.assign(h.userData, { t: 0, T: .5 + .1 * c, r, k: F.shell[c] }); }
   if (F.burn[c] && gnd && !wet) { let e = F.E[0]; for (const o of F.E) if (!o.on || o.t / o.L > e.t / e.L) { e = o; if (!o.on) break; } Object.assign(e, { on: true, x, y: gy, z, r, t: 0, L: F.burn[c] * rand(.8, 1.2) }); }
+  xBlast2(x, y, z, r, c, d, gnd, wet, gy, q);
   return true;
 }
 /* a mark on the ground: a fresh one of its size near renews; else the slot with the least time left */
@@ -74819,9 +74885,11 @@ function xMush(x, y, z, r, c) {
   if (!s) return;
   Object.assign(s, { on: true, x, y, z, r, H, H0: H, Rc: H * .32, Rc0: H * .32, t: 0, L: F.mL[c] * rand(.9, 1.1), sd: Math.random() * 100 });
 }
-function xPut(T, x, y, z, r, g, b, a, s, sd) {
+/* ag: its age (0..1) for the flipbook, plus 2 for black smoke still hot from its fire; gh: the ground it fades into (none: far under) */
+function xPut(T, x, y, z, r, g, b, a, s, sd, ag, gh) {
   if (T.n >= T.max) return; const i = T.n++;
   T.pos[i * 3] = x; T.pos[i * 3 + 1] = y; T.pos[i * 3 + 2] = z; T.pc[i * 4] = r; T.pc[i * 4 + 1] = g; T.pc[i * 4 + 2] = b; T.pc[i * 4 + 3] = a; T.sz[i] = s; T.sd[i] = sd;
+  T.ag[i] = ag === undefined ? .35 : ag; T.gh[i] = gh === undefined ? -1e4 : gh;
 }
 const xMix = (a, b, k) => a + (b - a) * k;
 /* each frame: the particles, the mushrooms, the marks, the lights, the shells, the lingering fires and what burns by its damage */
@@ -74831,7 +74899,7 @@ function xFrame() {
   const F = XFX, A = F.A, B = F.B, P = F.p, N = F.N, u = F.u, Wd = S.wx || {}, wx = Wd.wx || 0, wz = Wd.wz || 0;
   let dt = S.t - F.t; F.t = S.t; dt = dt > 0 ? Math.min(dt, .25) : 0;
   if (scene.fog) { u.fN.value = scene.fog.near; u.fF.value = scene.fog.far; u.fC.value.copy(scene.fog.color); } else { u.fN.value = 1e9; u.fF.value = 2e9; }
-  u.amb.value = .16 + .84 * clamp(S.sky ? S.sky.L : 1, 0, 1);
+  u.amb.value = .16 + .84 * clamp(S.sky ? S.sky.L : 1, 0, 1); u.uT.value = S.t;
   A.n = B.n = 0;
   for (let i = 0, j = 0; i < N; i++, j += XST) {
     const L = P[j + 7]; if (L <= 0) continue;
@@ -74842,16 +74910,16 @@ function xFrame() {
     P[j + 3] *= dr; P[j + 5] *= dr; P[j + 4] = (P[j + 4] - P[j + 11] * dt) * dr;
     P[j] += (P[j + 3] + wx * w) * dt; P[j + 1] += P[j + 4] * dt; P[j + 2] += (P[j + 5] + wz * w) * dt;
     if (P[j + 1] < P[j + 14]) { P[j + 7] = 0; continue; }   // a clod or an ember back on the ground
-    const k = P[j + 10], v = t / L, s0 = P[j + 8], s1 = P[j + 9], x = P[j], y = P[j + 1], z = P[j + 2], sd = P[j + 15];
+    const k = P[j + 10], v = t / L, s0 = P[j + 8], s1 = P[j + 9], x = P[j], y = P[j + 1], z = P[j + 2], sd = P[j + 15], gh = P[j + 16];
     if (k === 0) xPut(A, x, y, z, 1, .93, .75, (1 - v) * (1 - v), s0 + (s1 - s0) * Math.sqrt(v), sd);
-    else if (k === 1) { const e = v < .35 ? v / .35 : (v - .35) / .65; xPut(A, x, y, z, v < .35 ? 1 : xMix(1, .6, e), v < .35 ? xMix(.95, .55, e) : xMix(.55, .15, e), v < .35 ? xMix(.7, .15, e) : xMix(.15, .05, e), .95 * Math.pow(1 - v, 1.5), s0 + (s1 - s0) * (1 - (1 - v) * (1 - v)), sd + 2); }   // sd + 2: drawn as a flame
+    else if (k === 1) { const e = v < .35 ? v / .35 : (v - .35) / .65; xPut(A, x, y, z, v < .35 ? 1 : xMix(1, .6, e), v < .35 ? xMix(.95, .55, e) : xMix(.55, .15, e), v < .35 ? xMix(.7, .15, e) : xMix(.15, .05, e), .95 * Math.pow(1 - v, 1.5), s0 + (s1 - s0) * (1 - (1 - v) * (1 - v)), sd + 2, v, gh); }   // sd + 2: drawn as a flame
     else if (k === 2) xPut(A, x, y, z, 1, xMix(.85, .3, v), xMix(.5, .05, v), 1 - v * v, s0, sd);
-    else if (k === 3) { const e = Math.min(1, v * 2.2); xPut(B, x, y, z, xMix(.09, .4, e), xMix(.085, .38, e), xMix(.08, .36, e), .8 * sstep(0, .06, v) * Math.pow(1 - v, 1.3), s0 + (s1 - s0) * Math.sqrt(v), sd); }
-    else if (k === 4) xPut(B, x, y, z, .55, .47, .35, .6 * sstep(0, .05, v) * Math.pow(1 - v, 1.2), s0 + (s1 - s0) * Math.sqrt(v), sd);
-    else if (k === 5) xPut(B, x, y, z, .19, .15, .1, v > .85 ? .95 * (1 - v) / .15 : .95, s0, sd);
-    else if (k === 6) xPut(B, x, y, z, .86, .9, .93, .75 * (1 - v), s0 + (s1 - s0) * Math.sqrt(v), sd);
-    else if (k === 8) { const e = Math.min(1, v * 2.2); xPut(B, x, y, z, xMix(.24, .52, e), xMix(.19, .48, e), xMix(.13, .43, e), .8 * sstep(0, .06, v) * Math.pow(1 - v, 1.3), s0 + (s1 - s0) * Math.sqrt(v), sd); }
-    else xPut(B, x, y, z, xMix(.42, .62, v), xMix(.41, .62, v), xMix(.4, .6, v), .5 * sstep(0, .1, v) * (1 - v), s0 + (s1 - s0) * Math.sqrt(v), sd);
+    else if (k === 3) { const e = Math.min(1, v * 2.2); xPut(B, x, y, z, xMix(.07, .4, e), xMix(.066, .38, e), xMix(.062, .36, e), .85 * sstep(0, .06, v) * Math.pow(1 - v, 1.3), s0 + (s1 - s0) * Math.sqrt(v), sd, v + 2, gh); }   // + 2: hot at first, lit from under
+    else if (k === 4) xPut(B, x, y, z, .55, .47, .35, .6 * sstep(0, .05, v) * Math.pow(1 - v, 1.2), s0 + (s1 - s0) * Math.sqrt(v), sd, .25 + .75 * v, gh);
+    else if (k === 5) xPut(B, x, y, z, .19, .15, .1, v > .85 ? .95 * (1 - v) / .15 : .95, s0, sd, 0);
+    else if (k === 6) xPut(B, x, y, z, .86, .9, .93, .75 * (1 - v), s0 + (s1 - s0) * Math.sqrt(v), sd, .2 + .8 * v, gh);
+    else if (k === 8) { const e = Math.min(1, v * 2.2); xPut(B, x, y, z, xMix(.24, .52, e), xMix(.19, .48, e), xMix(.13, .43, e), .8 * sstep(0, .06, v) * Math.pow(1 - v, 1.3), s0 + (s1 - s0) * Math.sqrt(v), sd, v, gh); }
+    else xPut(B, x, y, z, xMix(.42, .62, v), xMix(.41, .62, v), xMix(.4, .6, v), .5 * sstep(0, .1, v) * (1 - v), s0 + (s1 - s0) * Math.sqrt(v), sd, v, gh);
   }
   const q = F.q[F.lv];
   for (const m of F.M) {   // the mushroom: the cap rolls up as it rises and spreads, the stem of dust under it, the surge round its foot, all drifting with the wind
@@ -74897,7 +74965,8 @@ function xFrame() {
     h.visible = true; h.scale.setScalar(s); h.material.uniforms.a.value = .55 * Math.pow(1 - v, 1.5);
   }
   if (dt > 0) xBurn(dt);
-  for (const T of [A, B]) { const ge = T.m.geometry; ge.setDrawRange(0, T.n); for (const k of ['position', 'pc', 'size', 'sd']) ge.attributes[k].needsUpdate = true; }
+  xFrame2(dt);
+  for (const T of [A, B]) { const ge = T.m.geometry; ge.setDrawRange(0, T.n); if (T.n) for (const k of XATT) { const at = ge.attributes[k]; at.updateRange.offset = 0; at.updateRange.count = T.n * at.itemSize; at.needsUpdate = true; } }   // only what is drawn goes to the card (a count of 0 would send it all)
 }
 /* the fires: one that lingers in a big crater, a vehicle by its damage, a wreck for its first seconds, a building after its last hit */
 function xBurn(dt) {
@@ -74929,6 +74998,168 @@ function xBurn(dt) {
     fire(o.x + rand(-1, 1) * (o.hw || 2) * .5, o.y + (o.h || 4), o.z + rand(-1, 1) * (o.hd || 2) * .5, Math.max(1.5, (o.hw || 3) * .35), 1);
   }
 }
+/* ---- cf-explosoes 2: the chunks, the sparks, the dust front, the flash over the screen and the ground's tremor ----
+   deb: chunks of earth (or, in the air, of the casing) that fly, tumble, bounce once and settle, lit as the world; the first trail[c] of a big
+   burst trail smoke. spk: sparks drawn as streaks along their flight, hot white to orange. A ring of dust runs out over the ground (gr x r,
+   grT s). The flash's light turns from white to orange as it dies. The bullet that hits the ground throws a spurt of earth (xHit) */
+function xInit2(g, lv) {
+  const F = XFX, nD = F.debN[lv], nS = F.spkN[lv];
+  const geo = new THREE.IcosahedronGeometry(1, 0), pa = geo.attributes.position;
+  for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), k = .7 + .6 * hash2(Math.round(x * 50), Math.round(y * 50) + Math.round(z * 50) * 7, 3); pa.setXYZ(i, x * k * 1.25, y * k * .75, z * k); }
+  geo.computeVertexNormals();
+  const dm = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: 0xffffff }), nD);
+  dm.instanceMatrix.setUsage(THREE.DynamicDrawUsage); dm.count = 0; dm.frustumCulled = false; g.add(dm);
+  if (dm.setColorAt) { dm.setColorAt(0, new THREE.Color(1, 1, 1)); dm.instanceColor.setUsage(THREE.DynamicDrawUsage); }
+  F.D = { m: dm, p: new Float32Array(nD * XDS), n: nD, i: 0, o: new THREE.Object3D(), c: new THREE.Color() };
+  const sg = new THREE.BufferGeometry(), sp = new Float32Array(nS * 6), sc = new Float32Array(nS * 6);
+  sg.setAttribute('position', new THREE.BufferAttribute(sp, 3).setUsage(THREE.DynamicDrawUsage)); sg.setAttribute('color', new THREE.BufferAttribute(sc, 3).setUsage(THREE.DynamicDrawUsage));
+  const sl = new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  sl.frustumCulled = false; sl.renderOrder = 3; g.add(sl);
+  F.SP = { m: sl, p: new Float32Array(nS * 8), n: nS, i: 0, pos: sp, col: sc };
+  F.R = []; const rg = new THREE.RingGeometry(.55, 1, 56, 1); rg.rotateX(-Math.PI / 2);
+  for (let i = 0; i < F.grN; i++) {
+    const m = new THREE.Mesh(rg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { a: { value: 0 }, c: { value: new THREE.Color(.62, .55, .43) } },
+      vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying vec3 vP; uniform float a; uniform vec3 c; void main(){ float r = length(vP.xz), an = atan(vP.z, vP.x); float n = 0.65 + 0.35 * sin(an * 13.0 + sin(an * 5.0) * 2.0) * sin(an * 29.0);' +
+        ' float b = smoothstep(0.55, 0.86, r) * (1.0 - smoothstep(0.9, 1.0, r)); gl_FragColor = vec4(c, b * a * n); }' }));
+    m.visible = false; m.renderOrder = 2; m.userData = { t: 1, T: 1, r: 0 }; g.add(m); F.R.push(m);
+  }
+}
+const XDS = 18;   // a chunk's floats: x y z, vx vy vz, t, L, s (size), ax ay az (its axis), w (its spin), b (bounces), tr (trails smoke), ang, its colour
+const XQ = typeof THREE !== 'undefined' ? { q: new THREE.Quaternion(), v: new THREE.Vector3(), s: new THREE.Vector3() } : null;
+function xDeb(x, y, z, vx, vy, vz, s, tr, air) {
+  const D = XFX.D; if (!D) return; const P = D.p, j = D.i * XDS; D.i = (D.i + 1) % D.n;
+  const ax = rand(-1, 1), ay = rand(-1, 1), az = rand(-1, 1), al = Math.hypot(ax, ay, az) || 1, e = rand(.75, 1.15);
+  P[j] = x; P[j + 1] = y; P[j + 2] = z; P[j + 3] = vx; P[j + 4] = vy; P[j + 5] = vz; P[j + 6] = 0; P[j + 7] = rand(5, 9); P[j + 8] = s;
+  P[j + 9] = ax / al; P[j + 10] = ay / al; P[j + 11] = az / al; P[j + 12] = rand(4, 14); P[j + 13] = 0; P[j + 14] = tr ? 1 : 0; P[j + 15] = 0;
+  P[j + 16] = air ? .16 * e : (Math.random() < .3 ? .3 : .27) * e; P[j + 17] = air ? .15 * e : (Math.random() < .3 ? .29 : .21) * e;
+}
+function xSpk(x, y, z, vx, vy, vz, L) {
+  const T = XFX.SP; if (!T) return; const P = T.p, j = T.i * 8; T.i = (T.i + 1) % T.n;
+  P[j] = x; P[j + 1] = y; P[j + 2] = z; P[j + 3] = vx; P[j + 4] = vy; P[j + 5] = vz; P[j + 6] = 0; P[j + 7] = L;
+}
+function xBlast2(x, y, z, r, c, d, gnd, wet, gy, q) {
+  const F = XFX, St = xSty();
+  for (let i = 0, m = Math.round(F.spk[c] * q * St.spark); i < m; i++) { const D = xDir(gnd), v = rand(14, 40) + r * .9; xSpk(x, y + .3, z, D[0] * v, D[1] * v, D[2] * v, rand(.35, .9) + c * .1); }
+  if (!wet && d < 2500) {
+    const vu = gnd ? Math.sqrt(2 * GR * Math.min(60, r * F.up[c] * .7)) : 18 + r;
+    for (let i = 0, m = Math.round(F.deb[c] * q * St.debris); i < m; i++) {
+      const D = xDir(gnd), v = vu * rand(.35, 1.05), vy = gnd ? Math.max(.3, D[1]) * v : D[1] * v;
+      xDeb(x + D[0] * r * .08, y + .4, z + D[2] * r * .08, D[0] * v * rand(.5, 1.3), vy, D[2] * v * rand(.5, 1.3), F.debS[c] * rand(.5, 1.5), i < F.trail[c], !gnd);
+    }
+  }
+  if (gnd && F.gr[c] && d < 3000) {
+    let s = F.R[0]; for (const o of F.R) if (o.userData.t / o.userData.T > s.userData.t / s.userData.T) s = o;
+    s.position.set(x, (wet ? S.T.WL : gy) + .25 + r * .01, z); s.material.uniforms.c.value.setRGB(wet ? .85 : .62, wet ? .9 : .55, wet ? .93 : .43);
+    Object.assign(s.userData, { t: 0, T: F.grT[c] * (.9 + .2 * Math.random()), r: r * F.gr[c] * St.ring });
+  }
+  if (St.veil > 0 && camera && d < r * 8) {   // the flash over the screen: by how near, how big and whether the eye faces it
+    const f = new THREE.Vector3(); camera.getWorldDirection(f);
+    const fc = clamp(((x - camera.position.x) * f.x + (y - camera.position.y) * f.y + (z - camera.position.z) * f.z) / (d || 1), 0, 1);
+    const a = St.veil * (1 - d / (r * 8)) * (c >= 2 ? 1 : .55) * (.3 + .7 * fc) * (reduced ? .5 : 1);
+    if (a > (XFX.vl || 0) * Math.exp(-(S.t - (XFX.vlT || 0)) / .12)) { XFX.vl = a; XFX.vlT = S.t; }
+  }
+}
+/* a round on the ground (a dust puff of a hit) or on steel (a spark): a spurt of earth and a little dust, or a few sparks, near the eye */
+function xHit(x, y, z, k, s) {
+  if (!XFX.on || !XFX.p || !camera || !S || XFX.S !== S) return;
+  const cp = camera.position; if (Math.abs(x - cp.x) > XHIT.far || Math.abs(z - cp.z) > XHIT.far) return;
+  if (k === 'spark') { for (let i = 0, m = 2 + (Math.random() * 3 | 0); i < m; i++) { const D = xDir(false), v = rand(6, 18); xSpk(x, y, z, D[0] * v, D[1] * v, D[2] * v, rand(.15, .4)); } return; }
+  const gy = hgt(x, z); if (y - gy > 2) return;
+  for (let i = 0, m = 3 + (Math.random() * 3 | 0); i < m; i++) { const D = xDir(true), v = rand(2.5, 6.5) * (.6 + s); xp(5, x, y + .05, z, D[0] * v * .45, v, D[2] * v * .45, rand(.5, .9), rand(.05, .11), 0, GR, .2, 0, 0, gy - .3); }
+  xp(4, x, y + .2, z, 0, rand(.4, 1), 0, rand(.7, 1.1), .25 * (.6 + s), 1.6 * (.6 + s), 0, 2.2, .6);
+}
+const XHIT = { far: 220 };
+function xFrame2(dt) {
+  const F = XFX, D = F.D, Sp = F.SP; if (!D) return;
+  const P = D.p, m = D.m, o = D.o; let k = 0;
+  for (let i = 0, j = 0; i < D.n; i++, j += XDS) {
+    const L = P[j + 7]; if (L <= 0) continue;
+    const t = (P[j + 6] += dt); if (t >= L) { P[j + 7] = 0; continue; }
+    const s = P[j + 8];
+    if (P[j + 12] > 0 || P[j + 4] !== 0) {   // in flight
+      const dr = Math.max(0, 1 - .15 * dt); P[j + 3] *= dr; P[j + 5] *= dr; P[j + 4] -= GR * dt;
+      P[j] += P[j + 3] * dt; P[j + 1] += P[j + 4] * dt; P[j + 2] += P[j + 5] * dt; P[j + 15] += P[j + 12] * dt;
+      const g = hgt(P[j], P[j + 2]) + s * .35;
+      if (P[j + 1] < g && P[j + 4] < 0) {
+        if (P[j + 13] < 1 && P[j + 4] < -3) { P[j + 4] *= -.32; P[j + 3] *= .45; P[j + 5] *= .45; P[j + 12] *= .5; P[j + 13]++; P[j + 1] = g; }
+        else { P[j + 1] = g; P[j + 3] = P[j + 4] = P[j + 5] = 0; P[j + 12] = 0; P[j + 7] = Math.min(L, t + rand(2, 4)); }
+      }
+      if (P[j + 14] && P[j + 12] > 0 && Math.random() < 26 * dt) xp(3, P[j], P[j + 1], P[j + 2], 0, .5, 0, rand(1.4, 2.4), s * 2.5, s * 7, -.6, .8, 1);
+    }
+    const sc = s * Math.min(1, (P[j + 7] - t) / .8);
+    XQ.v.set(P[j + 9], P[j + 10], P[j + 11]); XQ.q.setFromAxisAngle(XQ.v, P[j + 15]);
+    o.position.set(P[j], P[j + 1], P[j + 2]); o.quaternion.copy(XQ.q); o.scale.set(sc, sc, sc); o.updateMatrix();
+    m.setMatrixAt(k, o.matrix); if (m.setColorAt) m.setColorAt(k, D.c.setRGB(P[j + 16], P[j + 17], P[j + 17] * .72));
+    k++;
+  }
+  m.count = k; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  const Q = Sp.p, pos = Sp.pos, col = Sp.col; let n = 0;
+  for (let i = 0, j = 0; i < Sp.n; i++, j += 8) {
+    const L = Q[j + 7]; if (L <= 0) continue;
+    const t = (Q[j + 6] += dt); if (t >= L) { Q[j + 7] = 0; continue; }
+    const dr = Math.max(0, 1 - 1.6 * dt); Q[j + 3] *= dr; Q[j + 5] *= dr; Q[j + 4] = (Q[j + 4] - GR * dt) * dr;
+    Q[j] += Q[j + 3] * dt; Q[j + 1] += Q[j + 4] * dt; Q[j + 2] += Q[j + 5] * dt;
+    if (Q[j + 1] < hgt(Q[j], Q[j + 2])) { Q[j + 7] = 0; continue; }
+    const v = t / L, f = Math.pow(1 - v, 1.4), b = n * 6, sl = .045;
+    pos[b] = Q[j]; pos[b + 1] = Q[j + 1]; pos[b + 2] = Q[j + 2]; pos[b + 3] = Q[j] - Q[j + 3] * sl; pos[b + 4] = Q[j + 1] - Q[j + 4] * sl; pos[b + 5] = Q[j + 2] - Q[j + 5] * sl;
+    col[b] = f; col[b + 1] = f * xMix(.92, .55, v); col[b + 2] = f * xMix(.7, .2, v); col[b + 3] = f * .5; col[b + 4] = f * .18; col[b + 5] = f * .04;
+    n++;
+  }
+  const ge = Sp.m.geometry; ge.setDrawRange(0, n * 2);
+  if (n) for (const a of ['position', 'color']) { const at = ge.attributes[a]; at.updateRange.offset = 0; at.updateRange.count = n * 6; at.needsUpdate = true; }
+  for (const r of F.R) {
+    const U = r.userData; if (U.t >= U.T) { r.visible = false; continue; }
+    U.t += dt; const v = Math.min(1, U.t / U.T), R = U.r * (.35 + 5.2 * (1 - (1 - v) * (1 - v)));
+    r.visible = true; r.scale.set(R, 1, R); r.material.uniforms.a.value = .5 * Math.pow(1 - v, 1.4) * F.u.amb.value;
+  }
+  for (const l of F.L) { const U = l.userData, e = clamp(U.t / U.L, 0, 1); l.color.setRGB(1, .92 - .45 * e, .78 - .62 * e); }
+  xShakeFrame(dt);
+}
+/* the ground's tremor (cf-explosoes 2). blastFx shook the eye at once by r/60 to 3.5 km whatever the size; now the shake of a burst comes when its
+   shock reaches the ear (d / SND.c s later, with its boom), its strength k x (r/r0)^p falling off over fall x r + f0 m, and it shakes the
+   eye as a tremor: smooth noise on the eye's turn (rot rad) and place (mv m), at hz by the size (a grenade's quick jolt, a bomb's slow roll),
+   in every view (on foot from the eye too, in a seat, in a cockpit: there the head is held, inV of the move), with a push away from a burst
+   close by (kick). The player's comfort (OPT.shake, Opções; a quarter with "reduzir movimento") scales all of it; 0 none. What stays of
+   S.shake (a crash, a hit, the nuke) shakes the same way. The grass bows with the blast's gust (gust: the wind's strength over the vegetation) */
+var XSH = { on: 1, k: .55, r0: 35, p: .7, fall: 12, f0: 60, max: 1.4, tau: [.35, 1.6], hz: [12, 4.5], rot: [.032, .032, .02], mv: .22, inV: .45, kick: [.35, .02], gust: 3,
+  q: [], tr: 0, f: 14, kv: null, kt: -9, g: 0 };
+function xShakeAdd(x, y, z, r) {
+  if (!XSH.on || !S || !S.ear) return;
+  const d = Math.hypot(x - S.ear.x, y - S.ear.y, z - S.ear.z), a = Math.min(XSH.max, XSH.k * Math.pow(r / XSH.r0, XSH.p) * Math.exp(-d / (r * XSH.fall + XSH.f0)) * 1.8);
+  if (a < .01) return;
+  if (XSH.q.length > 24) XSH.q.shift();
+  XSH.q.push({ t: S.t + d / SND.c, a, r, x, y, z, d });
+}
+function xShakeFrame(dt) {
+  const H = XSH, St = xSty(); if (!S) return;
+  for (let i = H.q.length - 1; i >= 0; i--) {
+    const e = H.q[i]; if (S.t < e.t) continue; H.q.splice(i, 1);
+    if (S.t - e.t > 1) continue;   // a jump in time (a resumed match): too late to be felt
+    const a = e.a * St.shake, sz = clamp(e.r / 100, 0, 1);
+    if (a > H.tr * .8) H.f = xMix(H.hz[0], H.hz[1], sz);
+    H.tr = Math.max(H.tr, a); H.tau1 = xMix(H.tau[0], H.tau[1], sz); H.g = Math.max(H.g, Math.min(1, a * 1.2));
+    S.shake = Math.max(S.shake, Math.min(1, a * .8));   // the pad's rumble reads it
+    if (e.d < e.r * 4 && camera) { const L = e.d || 1; H.kv = { x: (S.ear.x - e.x) / L, y: (S.ear.y - e.y) / L, z: (S.ear.z - e.z) / L, a: Math.min(1, a) }; H.kt = S.t; }
+  }
+  if (dt > 0) { H.tr = Math.max(0, H.tr - dt * (H.tr / (H.tau1 || .5) + .05)); H.g = Math.max(0, H.g - dt * .9); }
+  if (H.g > 0 && typeof VU === 'object' && VU.uWind) VU.uWind.value *= 1 + H.g * H.gust * (reduced ? .3 : 1);
+}
+/* the eye's shake, after it is placed: tr the stronger of the bursts' tremor and what the rest left in S.shake */
+function xShakeCam(p, seat) {
+  const H = XSH; if (!H || !H.on || !S) return;
+  const cf = (typeof OPT === 'object' ? OPT.shake : 1) * (reduced ? .25 : 1), tr = Math.min(1.5, Math.max(H.tr, S.shake || 0));
+  const kt = S.t - H.kt, kick = H.kv && kt < .35 ? H.kv.a * Math.exp(-kt * 14) * Math.min(1, kt * 60) : 0;
+  if ((tr < .002 && kick <= 0) || !(cf > 0)) return;
+  const t2 = tr * tr * cf, T = S.t, f = H.f, inV = seat ? H.inV : 1;
+  const n = (a, b) => Math.sin(T * f * a + b) * .6 + Math.sin(T * f * a * 1.71 + b * 1.7) * .3 + Math.sin(T * f * a * 2.63 + b * 2.9) * .1;   // under 35 Hz: smooth at 60 frames a second
+  const cp = camera.position, mv = H.mv * t2 * inV, kk = kick * cf * H.kick[0] * inV;
+  cp.x += mv * n(1.1, 2) + (kk ? H.kv.x * kk : 0); cp.y += mv * .7 * n(1.05, 5) + (kk ? Math.max(0, H.kv.y) * kk : 0); cp.z += mv * n(.97, 9) + (kk ? H.kv.z * kk : 0);
+  camera.rotateX(H.rot[0] * t2 * n(1, 1.3) + kick * cf * H.kick[1]); camera.rotateY(H.rot[1] * t2 * n(.93, 4.1)); camera.rotateZ(H.rot[2] * t2 * n(.81, 7.7));
+}
+blastFx = (g => (x, y, z, r) => { const s0 = S.shake; g(x, y, z, r); if (XSH.on && S.shake !== s0) { S.shake = s0; xShakeAdd(x, y, z, r); } })(blastFx);
+puff = (g => (x, y, z, k, s, vx, vy, vz, e) => { g(x, y, z, k, s, vx, vy, vz, e); if ((k === 'dust' || k === 'spark') && s <= 1) try { xHit(x, y, z, k, s); } catch (er) { if (!XFX.err++) console.warn('XFX', er); } })(puff);
+drawHud = (g => () => { g(); const a = (XFX.vl || 0) * Math.exp(-(S && S.t - (XFX.vlT || 0)) / .12); if (a > .01 && playMode === 'play') { hx.fillStyle = 'rgba(255,244,226,' + Math.min(.6, a).toFixed(3) + ')'; hx.fillRect(0, 0, cw, ch); } })(drawHud);
 fx.blast = (x, y, z, r) => { try { return xBlast(x, y, z, r); } catch (e) { if (!XFX.err++) console.warn('XFX', e); return false; } };
 /* the fires' light at night (cf-pol-graficos 3): of the four lights the flares cast on the ground, the trees and the houses (SKY3.u, sky3Ill),
    those no flare takes go to the fires nearest the eye, within far m: a crater that burns on (E), a burning wreck (wreck), a vehicle on fire or

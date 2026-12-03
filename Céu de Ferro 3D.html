@@ -67632,7 +67632,8 @@ function cityRestore() {
   gCity.mat.dispose();
   if (cityTexC && cityTexC.image) { cityTex(cityTexC.image); cityTexC.needsUpdate = true; }
   cityScene();
-  scene.traverse(o => { if (o.isMesh && o.userData.road === -1 && !streets.has(o)) { o.parent.remove(o); o.geometry.dispose(); o.material.dispose(); } });   // the street cityScene made: the old one, dressed, stays
+  const made = []; scene.traverse(o => { if (o.isMesh && o.userData.road === -1 && !streets.has(o)) made.push(o); });   // the street cityScene made (taken out after the walk: three's traverse reads the children as it goes); the old one, dressed, stays
+  for (const o of made) { o.parent.remove(o); o.geometry.dispose(); o.material.dispose(); }
   return true;
 }
 /* the maps' pictures (the minimap, the big map, the general's), drawn again from the terrain by whoever shows them next */

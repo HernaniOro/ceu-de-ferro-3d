@@ -117,12 +117,12 @@ console.log('-- the drawing given back in the middle of a match: the city made a
 {
   /* a scene that keeps its children, meshes that say when they are let go, and a city that cityScene makes: what the context given back
      leaves is the new city, the street that was dressed, a sheet painted again and the maps drawn again */
-  const C4 = { console, Math, Set };
+  const warned = [], C4 = { console: { log: console.log, warn: (...a) => warned.push(a.map(String).join(' ')), error: (...a) => warned.push(a.map(String).join(' ')) }, Math, Set };
   vm.createContext(C4);
   vm.runInContext(`
     const log = [];
-    const mesh = (name, road) => ({ name, isMesh: true, parent: null, userData: road ? { road: -1 } : {}, geometry: { dispose() { log.push('geo ' + name); } }, material: { dispose() { log.push('mat ' + name); } } });
-    const scene = { children: [], add(...m) { for (const o of m) { o.parent = scene; this.children.push(o); } }, remove(o) { this.children = this.children.filter(c => c !== o); o.parent = null; }, traverse(f) { [...this.children].forEach(f); } };
+    const mesh = (name, road) => ({ name, isMesh: true, parent: null, traverse(f) { f(this); }, userData: road ? { road: -1 } : {}, geometry: { dispose() { log.push('geo ' + name); } }, material: { dispose() { log.push('mat ' + name); } } });
+    const scene = { children: [], add(...m) { for (const o of m) { o.parent = scene; this.children.push(o); } }, remove(o) { const i = this.children.indexOf(o); if (i >= 0) this.children.splice(i, 1); o.parent = null; }, traverse(f) { f(this); const c = this.children; for (let i = 0, l = c.length; i < l; i++) c[i].traverse(f); } };   // as three.js r128 walks: the children read as it goes, their number taken once
     let n = 0, gCity = null, gBfx = null, mapCv = 'old map', mapBig = 'old big', made = 0, painted = 0;
     const GV = { img: 'old general' }, S = { T: { houses: [1] } }, renderer = { domElement: { on: {}, addEventListener(e, f) { this.on[e] = f; } } };
     const mapImg = w => 'map ' + w;
@@ -149,6 +149,7 @@ console.log('-- the drawing given back in the middle of a match: the city made a
   ok(X.made === 2 && now === 'fall2,inside2,rubble2,shell2,street1', 'given back: the city made again, and the street that was dressed kept (' + before + ' -> ' + now + ')');
   ok(['geo shell1', 'geo inside1', 'geo fall1', 'geo rubble1', 'mat pieces1', 'mat city1', 'geo street2', 'mat street2'].every(s => X.log.includes(s)) && !X.log.includes('geo street1'), 'what was made before is let go, the old street\'s geometry kept (' + X.log.join(', ') + ')');
   ok(X.painted === 1 && X.sheet() > v, 'the sheet is painted again and sent to the card again');
+  ok(!warned.length, 'and it all went through: nothing failed on the way (' + (warned.join('; ') || 'no warning') + ')');
   ok(X.maps[0] === 'map 220' && X.maps[1] === null && X.maps[2] === null, 'the minimap drawn again, the big map and the general\'s left to be drawn when next shown');
 }
 done();

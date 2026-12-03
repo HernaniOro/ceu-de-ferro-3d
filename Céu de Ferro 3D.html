@@ -73650,8 +73650,8 @@ const gfxLevel = () => GFX.lv;
 /* the look over every level (cf-texturas), LOOKV.k: 0 as before; 1 filmic: a tone curve in every lit material (three.js r128's
    CustomToneMapping, fed what the page draws as display values: to light, times the exposure e, the ACES fit, back to display values, then
    sat of the saturation), so the shadows deepen, the midtones open and a bright sky or sunlit wall rolls off instead of clipping, with the
-   sun's shadows soft (PCFSoftShadowMap); the haze, the sky and the smoke are mixed after it and stay as they are, so the horizon does not
-   move; 2 the same and a richer ground: the rock projected three ways on the slopes (it streaked 1.5 to 3 times on a cliff) and the two
+   sun's shadows soft (PCFSoftShadowMap); the haze is mixed after it and the sky dome is a shader of its own, so the horizon does not
+   move (the unlit sprites and cards, the sun's glow, the clouds' blobs, take the curve too, as the captures the captain chose showed them); 2 the same and a richer ground: the rock projected three ways on the slopes (it streaked 1.5 to 3 times on a cliff) and the two
    wide octaves of the detail turned (their grids no longer line up). ?visual= or localStorage cf-visual pick another; LOOKV.def otherwise */
 const LOOKV = { def: 2, k: 2, e: 1, sat: 1 };   // def 2: the captain's choice on the Lavish board (cf-texturas, option C); ?visual=0 gives back the old look
 try { const m = typeof location !== 'undefined' && location.search.match(/[?&]visual=(\d)/), v = m ? m[1] : localStorage.getItem('cf-visual'); LOOKV.k = v !== null && v !== '' ? clamp(+v | 0, 0, 2) : LOOKV.def; } catch (e) { LOOKV.k = LOOKV.def; }

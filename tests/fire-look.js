@@ -52,7 +52,7 @@ console.log('-- the light reaches what is drawn: the programs are kept by keys t
   /* three.js keeps a program by its material's customProgramCacheKey: the ground's (env-terrain-<level>), the roads' (env-road) and the
      vegetation's (veg-<kind>) did not change when the flares' light was hooked in, so the programs compiled without it were kept, and at
      Média and Alta no flare lit the ground, the trees or the grass (seen in the compiled shaders, cf-pol-graficos 3) */
-  ok(/m\.onBeforeCompile = sh => \{ sky3Ill\(sh\); envTerrainHook\(sh\); \}; m\.customProgramCacheKey = \(\) => 'env-terrain-' \+ GFX\.lv \+ (?:'-v' \+ LOOKV\.k \+ )?\(m\.onBeforeCompile !== envTerrainHook \? '-ill' : ''\)/.test(html), 'the ground compiled with the light from the start, under a key that says so');
+  ok(/m\.onBeforeCompile = sh => \{ sky3Ill\(sh\); envTerrainHook\(sh\); \}; m\.customProgramCacheKey = \(\) => 'env-terrain-' \+ GFX\.lv \+ \(m\.onBeforeCompile !== envTerrainHook \? '-ill' : ''\)/.test(html), 'the ground compiled with the light from the start, under a key that says so');
   ok(/m\.customProgramCacheKey = \(\) => 'env-road' \+ \(SKY3\.u \? '-ill' : ''\)/.test(html), 'the roads\' key says whether they have it');
   const vm0 = html.slice(html.indexOf('function vegMat(o) {'), html.indexOf('\n}\n', html.indexOf('function vegMat(o) {')));
   ok(/customProgramCacheKey = \(\) => key \+ \(typeof SKY3 === 'object' && SKY3\.u \? '-ill' : ''\)/.test(vm0) && /if \(typeof SKY3 === 'object' && SKY3\.u\) sky3Ill\(sh\);/.test(vm0), 'the trees and the grass take it, under keys that say so');

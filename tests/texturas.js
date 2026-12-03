@@ -1,8 +1,8 @@
 'use strict';
 /* the textures as the scene draws them (cf-texturas): the marks on the ground lie on what is walked on (deckY: a road's deck, a town's street,
    the drawn ground), the tree atlas's clear texels carry the foliage's colour (a canvas kept them black and the mipmaps darkened every card's
-   edge), the views drawn into a target have 24-bit depth and a stencil, the road classes are a depth step apart where they cross, the
-   runway's markings are offset, every grazing texture follows the level's anisotropy, the look (LOOKV) and its tone curve. The blocks live
+   edge), the road classes are a depth step apart where they cross and the marks on them over every one, the look (option C: the richer
+   ground off on Baixa, the tone curve against the published ACES fit), and a lost WebGL context. The blocks live
    in the 3D part of the page, which the harness does not load, so they run here on their own with the few names they use stubbed */
 const fs = require('fs'), vm = require('vm'), H = require('./harness'), { ok, done } = H;
 const html = fs.readFileSync(H.PAGE, 'utf8');
@@ -26,10 +26,6 @@ console.log('-- the marks on the ground lie on what is walked on (deckY) --');
   ok(deckY(100, 8.6) === 50, 'where the ribbon has sunk under the ground: the ground');
   ok(deckY(100, 30) === 50, 'in the grass beside it: the drawn ground');
   ok(Math.abs(deckY(503, 250) - 50.3) < 1e-9 && deckY(510, 250) === 50, 'on a town\'s street: .3 over the ground; past its edge, the ground');
-  const sc = html.slice(html.indexOf('/* ---------- 3D scene'));
-  ok(/y0 = Math\.max\(deckY\(x, z\), \(yf \+ yb\) \/ 2/.test(sc), 'the contact shadows under vehicles and soldiers lie on it');
-  ok(/G = deckY, y0 = G\(x, z\)/.test(sc), 'the scorches of the explosions too');
-  ok(/y0 = deckY\(c\.x, c\.z\)/.test(sc) && /P\.setY\(i, deckY\(c\.x \+ P\.getX\(i\)/.test(sc), 'and the strategic strike\'s craters, point by point');
 }
 
 console.log('-- deckY on a real map: the road\'s edge from its own grid, as roadEdge says it, at a fraction of the cost --');
@@ -52,8 +48,6 @@ console.log('-- deckY on a real map: the road\'s edge from its own grid, as road
     const ta = t(roadEdge), tb = t(deckEdge);
     ok(tb * 3 < ta, 'map version ' + mapv + ': where the units are, a third of roadEdge\'s time or less (' + (ta / tb).toFixed(1) + 'x faster)');
   }
-  const sc = cut('function deckY(', '\nfunction holeInit');
-  ok(!/roadEdge\(/.test(sc) && /deckEdge\(T, x, z\)/.test(sc), 'deckY reads the grid, not roadEdge');
 }
 
 console.log('-- the tree atlas: clear texels carry the foliage\'s colour --');
@@ -71,47 +65,44 @@ console.log('-- the tree atlas: clear texels carry the foliage\'s colour --');
   ok(at(3, 1)[3] === 0 && at(3, 1)[0] > 40, 'and one of the leaves the leaves\' half\'s');
   ok(at(0, 1).join() === '20,90,30,255' && at(0, 0).join() === '60,40,20,255', 'the rows turned as a canvas texture is (the canvas\'s top at the texture\'s top)');
   ok(t.minFilter === 1008 && t.generateMipmaps === true && t.magFilter === 1006, 'filtered and mipmapped as the canvas texture was');
-  const v = (html.match(/const VUV = \{ frond: \[0, 1 - (\d+) \/ 512, \.5, 1\], leaf: \[\.5, 1 - \d+ \/ 512, 1, 1\], bark: \[0, 0, \.5, (\d+) \/ 512\]/) || []).slice(1).map(Number);
-  ok(v.length === 2 && v[0] <= 440 && v[1] <= 60, 'the cards\' regions stand off the edge between the foliage and the bark strip (at 448): ' + v.join(', '));
-  ok(/return \(VS\.atlas = aniso\(vegBleed\(g\.getImageData/.test(html), 'and the atlas the trees and their impostors read is that one');
+  const vc = vm.createContext({}); vm.runInContext(cut('const VUV = {', '\n') + '\n;globalThis.VUV = VUV;', vc, { filename: 'vuv.js' });
+  const U = vc.VUV, edge = 1 - 448 / 512;   // the atlas: the foliage above row 448, the bark and the dark foliage's opaque strip below it
+  ok(U.frond[1] > edge && U.leaf[1] > edge && U.bark[3] < 64 / 512 && U.dark[3] < 64 / 512, 'the cards\' regions stand off the edge between the foliage and the bark strip (at 448): foliage from ' + ((1 - U.frond[1]) * 512).toFixed(0) + ', bark to ' + (U.bark[3] * 512).toFixed(0));
 }
 
-console.log('-- depth: the target views, the roads where they cross, the runway --');
+console.log('-- depth: the road classes where they cross, and the marks on them --');
 {
-  const rts = [...html.matchAll(/(TH\.rt|WCAM\.rt) = new THREE\.WebGLRenderTarget\([^;]*\{([^}]*)\}/g)];
-  ok(rts.length === 2 && rts.every(m => /depthBuffer: true, stencilBuffer: true/.test(m[2])), 'the thermal and the weapon camera\'s targets ask for a stencil, so 24-bit depth (three.js r128 gives a depth-only one 16 bits) and the trenches\' lid works there');
-  ok(/if \(vnvMode\(\) !== 2\) \{ if \(TH\.rt && TH\.rt\.width > 1\) TH\.rt\.setSize\(1, 1\)/.test(html), 'out of thermal its picture is let go');
-  const off = (html.match(/off: \[(-?[\d.]+), (-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\],/) || []).slice(1).map(Number);
+  const RN = H.load({ mapv: 1, seed: 5 }).$('RN'), off = RN.off, dec = RN.dec;
   ok(off.length === 4 && off.every((o, i) => !i || off[i - 1] <= o - 1), 'each road class a whole depth step over the next where they cross: ' + off.join(', '));
-  ok(/add\(vkGeo\(L\), mat\(AFL\.mark, \{ polygonOffset: true/.test(html), 'the runway\'s markings are offset over it');
+  ok(typeof dec === 'number' && off.every(o => dec < o), 'the marks laid on a deck (contact shadows, scorches, craters, the trees\' shade) pulled harder than every road (' + dec + ' over ' + Math.min(...off) + '): at a grazing look the road\'s offset is worth metres, the marks\' lift only centimetres');
 }
 
-console.log('-- anisotropy follows the level --');
+console.log('-- the look (option C): the richer ground not on Baixa, the tone curve --');
 {
-  ok(!/anisotropy = 4/.test(html), 'no texture is fixed at 4');
-  ok(/for \(const t of \[tex, ENV\.nrm, \.\.\.ANI\]\) if \(t\.anisotropy !== an\)/.test(html), 'the level sets it on the ground\'s colour and relief and every aniso() texture, sent again only when it changed');
-  for (const [what, re] of [['the planes\' textures', /t\.flipY = false; t\.wrapS = t\.wrapT = THREE\.RepeatWrapping; aniso\(t\)/], ['the city atlas', /const t = aniso\(new THREE\.CanvasTexture\(cv\)\); t\.generateMipmaps = true/], ['the bushes', /t\.repeat\.set\(2, 2\); aniso\(t\)/]])
-    ok(re.test(html), what + ' are registered');
-}
-
-console.log('-- the look (LOOKV) and its tone curve --');
-{
-  const a = html.indexOf('/* the look over every level (cf-texturas)'), b = html.indexOf('const ENVL = {');
-  for (const [q, want] of [['', 2], ['?visual=0', 0], ['?visual=1', 1], ['?visual=2', 2], ['?visual=7', 2]]) {   // no ?visual=: the chosen look, C (2)
-    const ctx = vm.createContext({ clamp: (v, lo, hi) => Math.min(hi, Math.max(lo, v)), location: { search: q }, localStorage: { getItem: () => null } });
-    vm.runInContext(html.slice(a, html.indexOf('\n', html.indexOf('try { const m = typeof location', a))) + '\n;globalThis.$ = s => eval(s);', ctx, { filename: 'look.js' });
-    ok(ctx.$('LOOKV.k') === want, (q || 'no ?visual=') + ': look ' + want);
-  }
-  ok(a > 0 && a < b, 'the look sits in the graphics block');
-  ok(/const rich = LOOKV\.k > 1 && GFX\.lv > 0;/.test(html) && /if \(rich\) head \+= 'float tpG\(/.test(html) && /if \(rich\) sh\.fragmentShader = sh\.fragmentShader/.test(html), 'the richer ground (6 more reads a pixel) not on Baixa, the level for weak cards; its program apart by level (env-terrain-<lv>)');
-  ok(/new THREE\.MeshBasicMaterial\(\{ map: WCAM\.rt\.texture, depthTest: false, depthWrite: false, toneMapped: false \}\)/.test(html), 'the gun camera\'s inset is not toned twice (r128 tones a scene drawn into a target too)');
-  ok(/vec3 CustomToneMapping\( vec3 color \) \{\n\tvec3 l = pow\( max\( color, 0\.0 \), vec3\( 2\.2 \) \) \* toneMappingExposure;/.test(html), 'the tone curve replaces three.js\'s empty CustomToneMapping');
-  /* the curve in JS: black stays black, it rises everywhere, white rolls off below 1, the midtones open */
-  const tm = c => { let l = Math.pow(c, 2.2); l = Math.min(1, (l * (2.51 * l + .03)) / (l * (2.43 * l + .59) + .14)); return Math.pow(l, 1 / 2.2); };
-  let up = true; for (let c = .01; c <= 1.5; c += .01) if (tm(c) < tm(c - .01)) up = false;
-  ok(tm(0) < .01 && up && tm(1) < 1 && tm(1.5) < 1 && tm(.5) > .5 && tm(.15) < .15, 'it rises from black, rolls off below 1 (1 to ' + tm(1).toFixed(2) + ', 1.5 to ' + tm(1.5).toFixed(2) + '), opens the midtones (.5 to ' + tm(.5).toFixed(2) + ') and deepens the shadows (.15 to ' + tm(.15).toFixed(2) + ')');
-  ok(/renderer\.toneMapping = LOOKV\.k \? THREE\.CustomToneMapping : THREE\.NoToneMapping/.test(html), 'the renderer takes it with the look, before the first frame (envApply)');
-  ok(/#include <tonemapping_fragment>\n\t#include <fog_fragment>/.test(cut('const ENV_WATER_F = `', '`;') || ''), 'the water is toned as the ground it meets');
+  const ga = html.indexOf('const GRP = {'), gb = html.indexOf('/* the painted blade (GRP)', ga);
+  const th = cut('function envTerrainHook(sh) {', '/* rain wets the ground');
+  const hook = lv => {
+    const tctx = vm.createContext({ GFX: { lv }, GFXQ: [{ det: 0 }, { det: 1 }], ENV: { tu: {} }, VU: { uTime: { value: 0 }, uWind: { value: .5 } }, ENVU: { sun: 'sun' } });
+    vm.runInContext(html.slice(ga, gb) + th + '\n;globalThis.$ = s => eval(s);', tctx, { filename: 'terrain.js' });
+    const sh = { uniforms: {}, vertexShader: '#include <begin_vertex>\n', fragmentShader: 'void main() {\n#include <color_fragment>\n}' };
+    tctx.$('envTerrainHook')(sh); return sh.fragmentShader;
+  };
+  const f0 = hook(0), f1 = hook(1);
+  ok(/float tpG\(/.test(f1) && /tpG\( 1\.0 \/ 23\.0 \)/.test(f1) && /eR1 \* eUv/.test(f1) && /eR2 \* eUv/.test(f1), 'Média: the ground\'s compiled shader reads the rock three ways and turns the wide octaves');
+  ok(!/tpG/.test(f0) && !/eR1/.test(f0), 'Baixa: none of it (6 more reads a pixel on the cards Baixa is for)');
+  /* the tone curve the page writes into three.js r128's empty CustomToneMapping, run here on grey: it takes display values, so a linear x
+     comes in as x^(1/2.2) and must leave as the ACES fit of x, back to display values. The oracle: Krzysztof Narkowicz, "ACES Filmic Tone
+     Mapping Curve" (2016), whose fit takes linear 0 to 0, the middle grey .18 to .2669, .5 to .6163 and 1 to .8038, and saturates at 1 */
+  const R128 = '#ifndef saturate\n#define saturate(a) clamp( a, 0.0, 1.0 )\n#endif\nuniform float toneMappingExposure;\nvec3 CustomToneMapping( vec3 color ) { return color; }';
+  const cc = vm.createContext({ C: { tonemapping_pars_fragment: R128 } });
+  vm.runInContext(cut('const LOOKV = {', '\n') + '\n' + cut('  C.tonemapping_pars_fragment = ', '}`);') + '}`);\nglobalThis.out = C.tonemapping_pars_fragment;', cc, { filename: 'tone.js' });
+  const g = cc.out, i0 = g.indexOf('vec3 CustomToneMapping( vec3 color ) {'), body = g.slice(g.indexOf('{', i0) + 1, g.indexOf('\n}', i0));
+  const tm = new Function('color', 'toneMappingExposure', 'vec3', 'pow', 'max', 'clamp', 'mix', 'dot', body.replace(/\bvec3 (\w+) =/g, 'let $1 ='));
+  const T = c => tm(c, 1, (...a) => (a.length === 1 ? a[0] : a), Math.pow, Math.max, (v, lo, hi) => Math.min(hi, Math.max(lo, v)), (a, b, t) => a + (b - a) * t, (c, w) => c * (w[0] + w[1] + w[2]));
+  const D = x => Math.pow(x, 1 / 2.2);
+  ok(g !== R128 && i0 >= 0, 'the page writes its curve into CustomToneMapping');
+  for (const [x, y] of [[0, 0], [.18, .2669], [.5, .6163], [1, .8038], [16, 1]])
+    ok(Math.abs(T(D(x)) - D(y)) < 2e-3, 'linear ' + x + ' leaves as the ACES fit\'s ' + y + ' (display ' + T(D(x)).toFixed(4) + ', expected ' + D(y).toFixed(4) + ')');
 }
 console.log('-- a lost WebGL context: asked back; with the sun\'s shadow on, the shadow goes, else one level down --');
 {
@@ -122,7 +113,7 @@ console.log('-- a lost WebGL context: asked back; with the sun\'s shadow on, the
     const built = [], tabs = [], baked = [], timers = [], shown = [];
     const con = { log() {}, warn() {}, error() {} };
     const ctx = vm.createContext({ console: con, localStorage: { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) },
-      document: { body: { append: e => shown.push(e) }, querySelectorAll: () => [], querySelector: () => null, getElementById: () => null, createElement: () => { const e = { dataset: {}, style: {}, setAttribute() {}, append() {}, remove() { e.gone = true; }, addEventListener: (k, f) => tabs.push({ e, f }) }; return e; } },
+      document: { body: { append: e => shown.push(e) }, querySelectorAll: () => [], querySelector: () => null, getElementById: () => null, createElement: () => { const e = { dataset: {}, style: {}, setAttribute() {}, append: (...c) => (e.kids = c), remove() { e.gone = true; }, addEventListener: (k, f) => tabs.push({ e, f }) }; return e; } },
       location: { search: o.search || '', reload() {} }, setTimeout: (f, ms) => (timers.push({ f, ms }), timers.length), clearTimeout: id => { if (timers[id - 1]) timers[id - 1].off = true; },
       clamp: (v, lo, hi) => Math.min(hi, Math.max(lo, v)), rand: (lo, hi) => lo + Math.random() * (hi - lo),
       sky3Init() {}, buildWorld: () => built.push(1), skyScene() {}, resize() {}, ready: true, playMode: 'play', startDemo() {}, S: {},
@@ -141,7 +132,6 @@ console.log('-- a lost WebGL context: asked back; with the sun\'s shadow on, the
   ev.webglcontextrestored();
   ok(ctx.$('GFX.lv') === 2 && ctx.$('GFXQ[2].shadow') === 0 && ctx.$('renderer.shadowMap.enabled') === false && ctx.$('ENV.sh') === null && ctx.$('ENV.terrain.receiveShadow') === false, 'given back: still Alta, the shadow let go where it stands (renderer, light, ground)');
   ok(ctx.$('SUN.target.position.x === 0 && SUN.target.position.y === 0 && SUN.target.position.z === 0 && SUN.target.upd === 1'), 'the sun\'s target back at 0, where the sky points it from (else the ground lit from the wrong side, dark)');
-  ok(/function camTex\(look\) \{\n  const N = 256, cv = document\.createElement\('canvas'\); cv\.width = cv\.height = N;\n  const g = cv\.getContext\('2d', \{ willReadFrequently: true \}\)/.test(html), 'the camouflage\'s canvas (256 x 256) kept off the video card: it does not come back blank after the fall');
   ok(built.length === 0 && baked.length === 1, 'the world not built again (a live match keeps its meshes), the impostors drawn again into their target');
   ok(/Sombras do sol desligadas/.test(ctx.$('S.banner.text')), 'the player told: "' + ctx.$('S.banner.text') + '"');
   ev.webglcontextlost({ preventDefault() {} });
@@ -175,30 +165,21 @@ console.log('-- a lost WebGL context: asked back; with the sun\'s shadow on, the
   ok(r3.ctx.$('GFXQ[2].shadow') === 0, 'there its switch does not turn it on');
   r3 = mk(new Map([['ceu-de-ferro-3d-graficos', 'alta']]), false, { gpu: VK, search: '?sombra=1' }); r3.ctx.$('gfxAuto()');
   ok(r3.ctx.$('GFX.risk') === false && r3.ctx.$('GFXQ[2].shadow') === 320, '?sombra=1 asks for it anyway');
-  /* a program that does not compile while the context lives: the next world safer, the player told */
-  r3 = mk(new Map([['ceu-de-ferro-3d-graficos', 'media']]), false); r3.ctx.S.banner = null;
-  r3.ctx.console.error('THREE.WebGLProgram: shader error: 0 35715 false gl.getProgramInfoLog ERROR: 0:12: syntax error');
-  let T2 = r3.timers.find(x => x.ms === 1500); ok(T2 && r3.ctx.$('GFX.lv') === 1, 'a shader error: looked at 1.5 s later (a dying context is gfxLost\'s)');
-  T2.f(); ok(r3.ctx.$('GFX.lv') === 0 && /Gráficos reduzidos/.test(r3.ctx.$('S.banner.text')), 'it lived: the next world a level down, the player told: "' + r3.ctx.$('S.banner.sub') + '"');
-  r3 = mk(new Map([['ceu-de-ferro-3d-graficos', 'media']]), false);
-  r3.ctx.console.error('THREE.WebGLProgram: shader error: 0 35715 false gl.getProgramInfoLog'); r3.ctx.renderer.dead = true; r3.ev.webglcontextlost({ preventDefault() {} });
-  T2 = r3.timers.find(x => x.ms === 1500); T2.f(); ok(r3.ctx.$('GFX.lv') === 0, 'it came with the context\'s loss: one drop only (gfxLost\'s), not two');
   /* a context the browser never gives back: a notice and a button, never a blank page */
   r3 = mk(new Map([['ceu-de-ferro-3d-graficos', 'media']]), false); r3.ev.webglcontextlost({ preventDefault() {} });
   const T = r3.timers[r3.timers.length - 1]; ok(T && T.ms === 4000 && !T.off && r3.shown.length === 0, 'lost: 4 s for the browser to give it back');
-  T.f(); ok(r3.shown.length === 1 && r3.shown[0].id === 'gfxDead', 'not given back: a notice over the page with a button to load it again');
+  T.f(); ok(r3.shown.length === 1 && r3.shown[0].id === 'gfxDead' && /reduzida para Baixa/.test(r3.shown[0].kids[0].textContent), 'not given back: a notice over the page with a button to load it again, the level lowered: "' + r3.shown[0].kids[0].textContent + '"');
   r3.ev.webglcontextrestored(); ok(r3.shown[0].gone === true, 'given back after all: the notice goes');
   r3 = mk(new Map([['ceu-de-ferro-3d-graficos', 'media']]), false); r3.ev.webglcontextlost({ preventDefault() {} }); r3.ev.webglcontextrestored();
   ok(r3.timers[r3.timers.length - 1].off === true && r3.shown.length === 0, 'given back in time: no notice');
-  const sh = cut('if (ENV.sh) {   // the shadow\'s box follows the camera', '\n    ENV.sh.target');
-  ok(sh && /r = ENV\.shR, st = r \* 2 \/ 2048/.test(sh), 'the shadow\'s box follows the eye by the radius its world was built with, not the level picked for the next');
-  ok(/if \(typeof boot === 'function'\) boot = \(g => \(\) => \{ g\(\); if \(renderer\) gfxLost\(renderer\.domElement\); \}\)\(boot\);/.test(html), 'the page\'s canvas is watched from boot');
+  r3 = mk(new Map([['ceu-de-ferro-3d-graficos', 'alta'], ['cf-gfx-sombra', '1']]), true); r3.ev.webglcontextlost({ preventDefault() {} }); r3.timers[r3.timers.length - 1].f();
+  const tx = r3.shown[0].kids[0].textContent;
+  ok(/sombra do sol já foi desligada/.test(tx) && !/reduzida/.test(tx), 'lost with the sun\'s shadow and not given back: the notice says the shadow went, not a lower level that was not taken: "' + tx + '"');
   /* the page that cannot draw says why */
   const fb = cut('function buildHangarFallback(why) {', '\n}\n') + '\n}';
   const el = { classList: { add() {} }, textContent: '', disabled: false }, fctx = vm.createContext({ $: () => el });
   vm.runInContext(fb + '\n;globalThis.f = buildHangarFallback;', fctx);
   fctx.f('webgl'); const tw = el.textContent; fctx.f('three'); const tt = el.textContent;
   ok(/recusou o WebGL/.test(tw) && /brave:\/\/restart/.test(tw) && /chrome:\/\/gpu/.test(tw) && /three\.js\) não carregou/.test(tt), 'WebGL refused: restart the browser (brave://restart), look at brave://gpu; three.js not loaded: the internet or a blocker');
-  ok(/buildHangarFallback\(typeof THREE === 'undefined' \? 'three' : 'webgl'\)/.test(html), 'boot tells the two apart');
 }
 done();

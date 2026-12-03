@@ -29723,7 +29723,7 @@ const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
    version 8, which a dirt road or a track slows less; foot). dash: the dash of a class on the 2D maps, in line widths */
 const RN = {
   w: [8, 6, 3.5, 3], bed: [null, [40, 160], [18, 80], [14, 60]], kind: [70, 40, 0, 0],
-  pal: { ww2: [0, 0x9a8f78, 0x8a7a5a, 0x96805e], modern: [0, 0x6f6f6a, 0x8a7d62, 0x98835f] }, draw: { a: [.95, .8, .55, .6], lw: [1.4, 1.1, .8, .75], dash: [null, null, null, [3, 2]] }, off: [-4, -3, -2, -1],
+  pal: { ww2: [0, 0x9a8f78, 0x8a7a5a, 0x96805e], modern: [0, 0x6f6f6a, 0x8a7d62, 0x98835f] }, draw: { a: [.95, .8, .55, .6], lw: [1.4, 1.1, .8, .75], dash: [null, null, null, [3, 2]] }, off: [-4, -3, -2, -1], dec: -5,
   cell: 512, fld: 256, sw: 120, onAx: 250, tripMax: 4500, cls: { veh: [1, 1.25, 1.8, 1.45], trk: [1, 1.2, 1.4, 1.1], foot: [1.3, 1.1, .9, .95] },
   nodes: {
     B0: ['b', 0], B1: ['b', 1], T0: ['t', 0], T1: ['t', 1],
@@ -64930,7 +64930,7 @@ function cshadMesh() {
   const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 4, 32, 32, 31);
   gr.addColorStop(0, 'rgba(0,0,0,' + CSHAD.alpha + ')'); gr.addColorStop(.6, 'rgba(0,0,0,' + CSHAD.alpha * .85 + ')'); gr.addColorStop(.85, 'rgba(0,0,0,' + CSHAD.alpha * .4 + ')'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
   const ge = new THREE.PlaneGeometry(1, 1); ge.rotateX(-Math.PI / 2);
-  const me = new THREE.InstancedMesh(ge, new THREE.MeshBasicMaterial({ map: CSH.tex || (CSH.tex = new THREE.CanvasTexture(c)), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), CSHAD.max);
+  const me = new THREE.InstancedMesh(ge, new THREE.MeshBasicMaterial({ map: CSH.tex || (CSH.tex = new THREE.CanvasTexture(c)), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: RN.dec, polygonOffsetUnits: RN.dec }), CSHAD.max);
   me.frustumCulled = false; me.count = 0; me.renderOrder = 1; scene.add(me);
   Object.assign(CSH, { me, at: scene, m: new THREE.Matrix4(), q: new THREE.Quaternion(), v: new THREE.Vector3(), s: new THREE.Vector3(), x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3() });
   return me;
@@ -65755,7 +65755,7 @@ function buildWorld() {
   wo.trees = new THREE.InstancedMesh(new THREE.ConeGeometry(9, 28, 5), mat(E.tree), tl0.length);
   wo.leaf = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(9, 0), mat(E.tree), Math.max(1, tl1.length)); wo.leaf.count = tl1.length;   // map version 6: the broadleaves (TREES)
   wo.houses = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat(P.wall), 1); wo.roofs = new THREE.InstancedMesh(rg, mat(P.roof || 0x6f6a64), 1);
-  wo.holes = new THREE.InstancedMesh(hg, new THREE.MeshBasicMaterial({ color: 0x14110e, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), OBJS.holes); wo.holes.count = 0; wo.holes.frustumCulled = false;
+  wo.holes = new THREE.InstancedMesh(hg, new THREE.MeshBasicMaterial({ color: 0x14110e, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: RN.dec, polygonOffsetUnits: RN.dec }), OBJS.holes); wo.holes.count = 0; wo.holes.frustumCulled = false;
   tl0.forEach((o, i) => { wo.at[o.id] = i; lookObj(o); }); tl1.forEach((o, i) => { wo.at[o.id] = i; lookObj(o); }); wo.houses.setColorAt(0, c); wo.roofs.setColorAt(0, c); wo.houses.count = wo.roofs.count = 0;
   for (const id in wo.base) lookObj(T.byId[id]);
   wo.seen = S.olog.length; wo.houses.instanceColor.needsUpdate = wo.roofs.instanceColor.needsUpdate = true;
@@ -65816,7 +65816,7 @@ function buildWorld() {
   shadows = [];
   for (let i = 0; i < 14; i++) {
     const sg2 = new THREE.PlaneGeometry(1, 1); sg2.rotateX(-Math.PI / 2);
-    const sm = new THREE.Mesh(sg2, new THREE.MeshBasicMaterial({ map: pshTex(0), transparent: true, opacity: .3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    const sm = new THREE.Mesh(sg2, new THREE.MeshBasicMaterial({ map: pshTex(0), transparent: true, opacity: .3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: RN.dec, polygonOffsetUnits: RN.dec }));
     sm.visible = false; sm.renderOrder = 1; scene.add(sm); shadows.push(sm);
   }
   camSt.init = false; buildMap();
@@ -66091,7 +66091,7 @@ function vegBake(geos) {
 function vegBakeDraw(rt, geos) {
   const sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-9.5, 9.5, 15, -12, -50, 50);
   sc.add(new THREE.HemisphereLight(0xffffff, 0x7d7a6a, .75)); const sun = new THREE.DirectionalLight(0xffffff, .45); sun.position.set(.3, 1, .6); sc.add(sun);
-  const m = new THREE.MeshLambertMaterial({ map: vegAtlas(), vertexColors: true, side: THREE.DoubleSide, alphaTest: .42 });
+  const m = new THREE.MeshLambertMaterial({ map: vegAtlas(), vertexColors: true, side: THREE.DoubleSide, alphaTest: .42, toneMapped: false });
   const meshes = geos.map(g => new THREE.Mesh(g, m)), cc = new THREE.Color(), ca = renderer.getClearAlpha(); renderer.getClearColor(cc);
   renderer.setRenderTarget(rt); renderer.setClearColor(0x34432a, 0); renderer.clear();
   rt.scissorTest = true;
@@ -66190,7 +66190,7 @@ function vegBuild() {
       VS.shade = new THREE.CanvasTexture(c);
     }
     const sg = new THREE.PlaneGeometry(1, 1); sg.rotateX(-Math.PI / 2);
-    const sm2 = new THREE.MeshBasicMaterial({ map: VS.shade, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const sm2 = new THREE.MeshBasicMaterial({ map: VS.shade, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: RN.dec, polygonOffsetUnits: RN.dec });
     V.shadow = new THREE.InstancedMesh(sg, sm2, VEG.nearMax + VEG.midMax); V.shadow.instanceMatrix.setUsage(THREE.DynamicDrawUsage); V.shadow.count = 0; V.shadow.frustumCulled = false; V.shadow.renderOrder = -1;
     scene.add(V.shadow);
     V.SM = new Float32Array(n * 16); const nn = new THREE.Vector3(), qq = new THREE.Quaternion(), p = new THREE.Vector3();
@@ -73647,14 +73647,14 @@ const GFXQ = [
   { k: 'alta', nm: 'Alta', sub: 'detalhe', dpr: 2, det: 2, water: 1, clouds: 1, shadow: 320, aniso: 8 }];
 const GFX = { lv: 1, key: 'ceu-de-ferro-3d-graficos', saved: false };
 const gfxLevel = () => GFX.lv;
-/* the look over every level (cf-texturas), LOOKV.k: 0 as before; 1 filmic: a tone curve in every lit material (three.js r128's
-   CustomToneMapping, fed what the page draws as display values: to light, times the exposure e, the ACES fit, back to display values, then
-   sat of the saturation), so the shadows deepen, the midtones open and a bright sky or sunlit wall rolls off instead of clipping, with the
-   sun's shadows soft (PCFSoftShadowMap); the haze is mixed after it and the sky dome is a shader of its own, so the horizon does not
-   move (the unlit sprites and cards, the sun's glow, the clouds' blobs, take the curve too, as the captures the captain chose showed them); 2 the same and a richer ground: the rock projected three ways on the slopes (it streaked 1.5 to 3 times on a cliff) and the two
-   wide octaves of the detail turned (their grids no longer line up). ?visual= or localStorage cf-visual pick another; LOOKV.def otherwise */
-const LOOKV = { def: 2, k: 2, e: 1, sat: 1 };   // def 2: the captain's choice on the Lavish board (cf-texturas, option C); ?visual=0 gives back the old look
-try { const m = typeof location !== 'undefined' && location.search.match(/[?&]visual=(\d)/), v = m ? m[1] : localStorage.getItem('cf-visual'); LOOKV.k = v !== null && v !== '' ? clamp(+v | 0, 0, 2) : LOOKV.def; } catch (e) { LOOKV.k = LOOKV.def; }
+/* the look over every level (cf-texturas, option C, the captain's choice on the Lavish board): a tone curve in every lit material (three.js
+   r128's CustomToneMapping, fed what the page draws as display values: to light, times the exposure e, the ACES fit, back to display values,
+   then sat of the saturation), so the shadows deepen, the midtones open and a bright sky or sunlit wall rolls off instead of clipping, with
+   the sun's shadows soft (PCFSoftShadowMap); the haze is mixed after it and the sky dome is a shader of its own, so the horizon does not
+   move (the unlit sprites and cards, the sun's glow, the clouds' blobs, take the curve too, as the captures the captain chose showed them);
+   and a richer ground on Média and Alta (envTerrainHook): the rock projected three ways on the slopes (it streaked 1.5 to 3 times on a
+   cliff) and the two wide octaves of the detail turned (their grids no longer line up) */
+const LOOKV = { e: 1, sat: 1 };
 try { const q = GFXQ.findIndex(g => g.k === localStorage.getItem(GFX.key)); if (q >= 0) { GFX.lv = q; GFX.saved = true; } } catch (e) {}
 /* the sun's shadow (Alta's, GFXQ[].sh0) is off unless the player turns it on in the options (cf-gfx-sombra 1; GFX.noSh otherwise): where the
    video card's driver dies drawing three.js r128's shadow map the page went white on the first frame of Alta, before anything could help
@@ -73680,24 +73680,6 @@ function gfxRisk() {
   if (!GFX.risk) return;
   GFX.noSh = true; for (const q of GFXQ) q.shadow = 0;
   gfxShTab();
-}
-/* a program that does not compile while the context lives (a driver that refuses one of the game's shaders): that thing is not drawn;
-   the next world starts safer (the shadow off if this one drew it, else a level down, kept) and the player is told. Looked at 1.5 s later,
-   so a shader that failed because the context was dying (its log empty, the loss a few ms behind) is left to gfxLost */
-function gfxShaderErr() {
-  if (GFX.lost !== GFX.shL || !renderer) return;
-  try { if (renderer.getContext().isContextLost()) return; } catch (e) { return; }
-  const sh = renderer.shadowMap.enabled;
-  if (sh) gfxShadow(false); else gfxLostLv();
-  gfxShTab();
-  if (typeof S !== 'undefined' && S && playMode !== 'demo') S.banner = { text: 'Gráficos reduzidos', sub: 'Um efeito não pôde ser desenhado nesta placa de vídeo; a próxima partida começa ' + (sh ? 'sem a sombra do sol' : 'na qualidade ' + GFXQ[GFX.lv].nm), life: 8 };
-}
-if (typeof console !== 'undefined' && console.error && !console.error.__gfx) {
-  const ce = console.error, f = function (...a) {
-    ce.apply(console, a);
-    try { if (!GFX.shE && typeof a[0] === 'string' && a[0].indexOf('THREE.WebGLProgram: shader error') === 0) { GFX.shE = 1; GFX.shL = GFX.lost; setTimeout(gfxShaderErr, 1500); } } catch (e) {}
-  };
-  f.__gfx = true; console.error = f;
 }
 /* the options' switch of the sun's shadow: what it says (on, off, or off on this card) */
 function gfxShTab() {
@@ -73730,7 +73712,7 @@ if (typeof THREE !== 'undefined') {
 	l = clamp( ( l * ( 2.51 * l + 0.03 ) ) / ( l * ( 2.43 * l + 0.59 ) + 0.14 ), 0.0, 1.0 );
 	vec3 c = pow( l, vec3( 1.0 / 2.2 ) );
 	return mix( vec3( dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ) ), c, ${LOOKV.sat.toFixed(3)} );
-}`);   // LOOKV 1 and 2
+}`);
   C.fog_pars_vertex = '#ifdef USE_FOG\n\tvarying float fogDepth;\n\tvarying vec3 vFogDir;\n#endif';
   C.fog_vertex = '#ifdef USE_FOG\n\tfogDepth = - mvPosition.z;\n\tvFogDir = ( vec4( mvPosition.xyz, 0.0 ) * viewMatrix ).xyz;\n#endif';
   C.fog_pars_fragment = '#ifdef USE_FOG\n\tuniform vec3 fogColor;\n\tvarying float fogDepth;\n\tvarying vec3 vFogDir;\n\tuniform vec4 fogSun;\n\tuniform vec3 fogSunC;\n\tuniform vec4 fogP;\n\t#ifdef FOG_EXP2\n\t\tuniform float fogDensity;\n\t#else\n\t\tuniform float fogNear;\n\t\tuniform float fogFar;\n\t#endif\n#endif';
@@ -73832,7 +73814,7 @@ function envTerrainHook(sh) {
   sh.vertexShader = 'attribute vec2 envS;\nvarying vec3 vEnvW;\nvarying vec3 vEnvN;\nvarying vec2 vEnvS;\n' + sh.vertexShader.replace('#include <begin_vertex>',
     '#include <begin_vertex>\n\tvEnvW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;\n\tvEnvN = normalize( mat3( modelMatrix ) * objectNormal );\n\tvEnvS = envS;');
   let head = '#define ENV_Q ' + Q.det + '\nuniform sampler2D tEnv;\nuniform sampler2D tEnvN;\nuniform vec3 uSand;\nuniform vec3 uSnow;\nuniform vec3 uRock;\nuniform vec3 uSoil;\nuniform float uBump;\nuniform float uSat;\nuniform float uTone;\nuniform float uWL;\nuniform float uWet;\nvarying vec3 vEnvW;\nvarying vec3 vEnvN;\nvarying vec2 vEnvS;\n' + GRP_GLSL();
-  const rich = LOOKV.k > 1 && GFX.lv > 0;   // the richer ground not on Baixa: 6 more reads a pixel of ground on the cards Baixa is for (the tone curve stays)
+  const rich = GFX.lv > 0;   // the richer ground not on Baixa: 6 more reads a pixel of ground on the cards Baixa is for (the tone curve stays)
   if (rich) head += 'float tpG( float s ) { vec3 w = pow( abs( vEnvN ), vec3( 4.0 ) ); w /= w.x + w.y + w.z; return texture2D( tEnv, vEnvW.zy * s ).g * w.x + texture2D( tEnv, vEnvW.xz * s ).g * w.y + texture2D( tEnv, vEnvW.xy * s ).g * w.z; }\nconst mat2 eR1 = mat2( 0.799, 0.602, -0.602, 0.799 ), eR2 = mat2( 0.326, 0.946, -0.946, 0.326 );\n';
   sh.fragmentShader = head + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
 	float eD = distance( vEnvW, cameraPosition ), eFine = 1.0 - smoothstep( 400.0, 1800.0, eD );
@@ -73882,7 +73864,7 @@ function envTerrainHook(sh) {
 #endif`).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#if ENV_Q > 0\n\tnormal = normalize( ( viewMatrix * vec4( normalize( normalize( vEnvN ) - vec3( eG.x, 0.0, eG.y ) ), 0.0 ) ).xyz );\n#endif')
     .replace('#include <lights_phong_fragment>', '#include <lights_phong_fragment>\n\tmaterial.specularShininess = mix( material.specularShininess, 48.0, eWk );\n\tmaterial.specularColor = mix( material.specularColor, vec3( 0.14 ), eWk );')
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_FOG\n\tif ( eRef > 0.0 ) totalEmissiveRadiance += fogColor * pow( 1.0 - clamp( dot( normalize( cameraPosition - vEnvW ), normalize( vEnvN ) ), 0.0, 1.0 ), 3.0 ) * eRef * 0.5;\n#endif');   // the wet ground mirrors the sky (the haze\'s colour) at a grazing look
-  if (rich) sh.fragmentShader = sh.fragmentShader   // the richer ground (LOOKV 2, Média and Alta): the wide octaves turned, the rock three ways
+  if (rich) sh.fragmentShader = sh.fragmentShader   // the richer ground (Média and Alta): the wide octaves turned, the rock three ways
     .replace('texture2D( tEnv, eUv * ( 1.0 / 181.0 )', 'texture2D( tEnv, eR1 * eUv * ( 1.0 / 181.0 )')
     .replace('texture2D( tEnv, eUv * ( 1.0 / 1637.0 )', 'texture2D( tEnv, eR2 * eUv * ( 1.0 / 1637.0 )')
     .replace('uRock * ( 0.62 + 0.55 * mix( 0.5, d1.g, eFine ) ) * ( 0.85 + 0.3 * d2.g )', 'uRock * ( 0.62 + 0.55 * mix( 0.5, tpG( 1.0 / 23.0 ), eFine ) ) * ( 0.85 + 0.3 * tpG( 1.0 / 181.0 ) )');
@@ -74051,7 +74033,7 @@ function envApply() {
     for (let k = T.h.length, N = T.N, q = 0; k < n; k++, q++) for (let e = 0, a = Math.floor(q / N) * (N + 1) + q % N; e < 3; e++) col[k * 3 + e] = (col[a * 3 + e] + col[(a + 1) * 3 + e] + col[(a + N + 1) * 3 + e] + col[(a + N + 2) * 3 + e]) / 4;   // a middle, its corners' colour again
     g.setAttribute('envS', new THREE.BufferAttribute(s, 2)); g.attributes.color.needsUpdate = true;
     const m = new THREE.MeshPhongMaterial({ color: 0xffffff, vertexColors: true, shininess: 3, specular: 0x0c0c0c });
-    m.onBeforeCompile = sh => { sky3Ill(sh); envTerrainHook(sh); }; m.customProgramCacheKey = () => 'env-terrain-' + GFX.lv + '-v' + LOOKV.k + (m.onBeforeCompile !== envTerrainHook ? '-ill' : '');   // with the flares' light from the first compile (-ill: a program of its own; sky3Init wraps it the same way)
+    m.onBeforeCompile = sh => { sky3Ill(sh); envTerrainHook(sh); }; m.customProgramCacheKey = () => 'env-terrain-' + GFX.lv + (m.onBeforeCompile !== envTerrainHook ? '-ill' : '');   // with the flares' light from the first compile (-ill: a program of its own; sky3Init wraps it the same way)
     ENV.terrain.material.dispose(); ENV.terrain.material = m;
   }
   /* the roads and the towns' streets: lit, worn, rutted (envRoadHook) instead of flat and darkened by hand at night; one program for all, each class its uniforms */
@@ -74103,8 +74085,8 @@ function envApply() {
     scene.add(ENV.cloud);
   }
   /* the sun's shadows near the camera (Alta) */
-  renderer.shadowMap.enabled = !!Q.shadow; renderer.shadowMap.type = LOOKV.k ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-  renderer.toneMapping = LOOKV.k ? THREE.CustomToneMapping : THREE.NoToneMapping; renderer.toneMappingExposure = LOOKV.e;   // the look (LOOKV): set before the first frame, so every program is made with it
+  renderer.shadowMap.enabled = !!Q.shadow; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = LOOKV.e;   // the look (LOOKV): set before the first frame, so every program is made with it
   let sun = null; scene.traverse(o => { if (o.isDirectionalLight) sun = o; });
   if (sun && Q.shadow) {
     const r = ENV.shR = Q.shadow, c = sun.shadow.camera; sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006; sun.shadow.normalBias = .6;
@@ -74203,7 +74185,7 @@ function gfxDead() {
   const d = GFX.dead = document.createElement('div'), p = document.createElement('p'), b = document.createElement('button');
   d.id = 'gfxDead'; d.setAttribute('role', 'alert');
   d.style.cssText = 'position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#14171a;color:#e8e2d0;font:16px system-ui,sans-serif;text-align:center;padding:24px';
-  p.textContent = 'A placa de vídeo parou de desenhar o jogo. A qualidade já foi reduzida para ' + GFXQ[GFX.lv].nm + (GFX.noSh ? ', sem a sombra do sol' : '') + '; recarregue para continuar.';
+  p.textContent = 'A placa de vídeo parou de desenhar o jogo. ' + (GFX.why === 'sombra' ? 'A sombra do sol já foi desligada' : 'A qualidade já foi reduzida para ' + GFXQ[GFX.lv].nm) + '; recarregue para continuar.';
   b.type = 'button'; b.className = 'button'; b.textContent = 'Recarregar'; b.addEventListener('click', () => location.reload());
   d.append(p, b); document.body.append(d);
 }
@@ -74809,7 +74791,7 @@ function stkScene() {
       const ge = new THREE.CircleGeometry(c.r * k, 22); ge.rotateX(-Math.PI / 2);
       const P = ge.attributes.position; for (let i = 0; i < P.count; i++) P.setY(i, deckY(c.x + P.getX(i), c.z + P.getZ(i)) - y0 + lift);
       P.needsUpdate = true; ge.computeVertexNormals();
-      g.add(new THREE.Mesh(ge, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
+      g.add(new THREE.Mesh(ge, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false, polygonOffset: true, polygonOffsetFactor: RN.dec, polygonOffsetUnits: RN.dec })));
     }
     g.position.set(c.x, y0, c.z); STK.g.add(g); c.m = g;
   }
@@ -74911,7 +74893,7 @@ function xInit() {
     const ge = new THREE.BufferGeometry(); ge.setIndex(ia);
     ge.setAttribute('position', new THREE.BufferAttribute(new Float32Array(XNV * 3), 3)); ge.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(XNV * 2), 2));
     ge.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
-    const m = new THREE.Mesh(ge, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+    const m = new THREE.Mesh(ge, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: RN.dec, polygonOffsetUnits: RN.dec }));
     m.visible = false; m.renderOrder = 1; m.userData = { t: 0, L: 0, R: 0, o: 0 }; g.add(m); XFX.K.push(m);
   }
   XFX.E = []; for (let i = 0; i < 24; i++) XFX.E.push({ on: false, x: 0, y: 0, z: 0, r: 0, t: 0, L: 0 });
@@ -77847,7 +77829,7 @@ function nkScorch(x, z, R) {
     gr.addColorStop(0, 'rgba(14,11,9,.92)'); gr.addColorStop(.35, 'rgba(26,21,16,.85)'); gr.addColorStop(.7, 'rgba(48,40,30,.5)'); gr.addColorStop(1, 'rgba(60,52,40,0)');
     g.fillStyle = gr; g.fillRect(0, 0, 128, 128); NKV.tex = new THREE.CanvasTexture(cv);
   }
-  const m = new THREE.Mesh(ge, new THREE.MeshBasicMaterial({ map: NKV.tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  const m = new THREE.Mesh(ge, new THREE.MeshBasicMaterial({ map: NKV.tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: RN.dec, polygonOffsetUnits: RN.dec }));
   m.position.set(x, y0, z); m.renderOrder = 1; return m;
 }
 const NKN = 'float h(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }' +

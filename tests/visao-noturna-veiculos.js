@@ -48,6 +48,10 @@ if (cst && veh && th && mode && key) {
 ok(/nv = vnvMode\(\) > 0/.test(body('skyScene')), 'the sky and the lights read the view (vnvMode), on foot and in a vehicle');
 ok(/\[vnvMode\(\)\]/.test(body('skyHud')), 'the HUD says the view (VISÃO NOTURNA, TÉRMICA)');
 ok(/if \(!thRender\(\)\) renderer\.render\(scene, camera\)/.test(body('render3d')), 'render3d draws the thermal picture when it is on');
-ok(/vnvMode\(\) !== 2\) (return false|\{ if \(TH\.rt && TH\.rt\.width > 1\) TH\.rt\.setSize\(1, 1\); return false; \})/.test(body('thRender')), 'thRender draws only in thermal (and out of it lets its picture go)');
+{
+  const tctx = vm.createContext({ vnvMode: () => 1, TH: { rt: { width: 1920, height: 1080, setSize(w, h) { this.width = w; this.height = h; } } } });
+  vm.runInContext(body('thRender'), tctx, { filename: 'th.js' });
+  ok(tctx.thRender() === false && tctx.TH.rt.width === 1 && tctx.TH.rt.height === 1, 'thRender draws only in thermal (in night vision it draws nothing and lets its picture go)');
+}
 ok(/S\.banner = vnvKey\(\)/.test(html), 'key 6 goes through vnvKey');
 done();

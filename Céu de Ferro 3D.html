@@ -73656,20 +73656,22 @@ const gfxLevel = () => GFX.lv;
 const LOOKV = { def: 2, k: 2, e: 1, sat: 1 };   // def 2: the captain's choice on the Lavish board (cf-texturas, option C); ?visual=0 gives back the old look
 try { const m = typeof location !== 'undefined' && location.search.match(/[?&]visual=(\d)/), v = m ? m[1] : localStorage.getItem('cf-visual'); LOOKV.k = v !== null && v !== '' ? clamp(+v | 0, 0, 2) : LOOKV.def; } catch (e) { LOOKV.k = LOOKV.def; }
 try { const q = GFXQ.findIndex(g => g.k === localStorage.getItem(GFX.key)); if (q >= 0) { GFX.lv = q; GFX.saved = true; } } catch (e) {}
-/* the sun's shadow off on every level (GFX.noSh, kept in cf-gfx-sombra): where the video card's driver dies drawing three.js r128's shadow
-   map (cf-texturas: Chrome + ANGLE Vulkan + NVIDIA, a page of 40 lines with no code of the game falls the same, and no lighter shadow,
-   smaller map or other filter keeps it up), the rest of Alta draws; choosing Alta again in the options tries the shadow once more */
+/* the sun's shadow (Alta's, GFXQ[].sh0) is off unless the player turns it on in the options (cf-gfx-sombra 1; GFX.noSh otherwise): where the
+   video card's driver dies drawing three.js r128's shadow map the page went white on the first frame of Alta, before anything could help
+   (cf-texturas: Chrome + ANGLE Vulkan + NVIDIA, an RTX 4060 and an RTX 3060, and a page of 40 lines with no code of the game falls the
+   same; no lighter shadow, smaller map or other filter keeps it up; the owner's own machine, another stack, too). With it off no program
+   takes USE_SHADOWMAP: nothing else in the game turns the shadow map on. A fall with it on turns it off again (cf-gfx-sombra 0) */
 for (const q of GFXQ) q.sh0 = q.shadow;
 function gfxShadow(on) {
   GFX.noSh = !on; for (const q of GFXQ) q.shadow = on ? q.sh0 : 0;
-  try { if (on) localStorage.removeItem('cf-gfx-sombra'); else localStorage.setItem('cf-gfx-sombra', '0'); } catch (e) {}
+  try { localStorage.setItem('cf-gfx-sombra', on ? '1' : '0'); } catch (e) {}
 }
-try { if (localStorage.getItem('cf-gfx-sombra') === '0') { GFX.noSh = true; for (const q of GFXQ) q.shadow = 0; } } catch (e) {}
+{ let on = false; try { on = localStorage.getItem('cf-gfx-sombra') === '1'; } catch (e) {} if (!on) { GFX.noSh = true; for (const q of GFXQ) q.shadow = 0; } }
 /* with nothing picked yet, the first world looks at the video card: Baixa on one built into the processor (or drawn in software), Média otherwise */
 const gfxGPU = () => { let s = ''; try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); s = e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); } catch (e) {} return String(s || ''); };
 /* the video cards whose driver dies on three.js r128's shadow map (cf-texturas: ANGLE over Vulkan on NVIDIA, an RTX 4060 and an RTX 3060, the
-   GPU process killed on the first shadow pass): the sun's shadow never turned on there (GFX.risk), so not even the first world falls; not kept
-   (the next visit looks again), and Alta picked again does not bring it back there; ?sombra=1 asks for it anyway (and over a fall kept) */
+   GPU process killed on the first shadow pass): the sun's shadow stays off there even when the options turn it on (GFX.risk); ?sombra=1 asks
+   for it anyway (over the options and a fall kept) */
 function gfxRisk() {
   if (GFX.risk !== undefined || !renderer) return;
   let force = false; try { force = /[?&]sombra=1/.test(location.search); } catch (e) {}
@@ -73677,7 +73679,34 @@ function gfxRisk() {
   const s = gfxGPU(); GFX.risk = /vulkan/i.test(s) && /nvidia|geforce|rtx/i.test(s);
   if (!GFX.risk) return;
   GFX.noSh = true; for (const q of GFXQ) q.shadow = 0;
-  for (const b of document.querySelectorAll('.tab[data-gfx="alta"]')) b.title = 'Gráficos Alta: mais detalhe; sem a sombra do sol nesta placa de vídeo (o driver cai nela)';
+  gfxShTab();
+}
+/* a program that does not compile while the context lives (a driver that refuses one of the game's shaders): that thing is not drawn;
+   the next world starts safer (the shadow off if this one drew it, else a level down, kept) and the player is told. Looked at 1.5 s later,
+   so a shader that failed because the context was dying (its log empty, the loss a few ms behind) is left to gfxLost */
+function gfxShaderErr() {
+  if (GFX.lost !== GFX.shL || !renderer) return;
+  try { if (renderer.getContext().isContextLost()) return; } catch (e) { return; }
+  const sh = renderer.shadowMap.enabled;
+  if (sh) gfxShadow(false); else gfxLostLv();
+  gfxShTab();
+  if (typeof S !== 'undefined' && S && playMode !== 'demo') S.banner = { text: 'Gráficos reduzidos', sub: 'Um efeito não pôde ser desenhado nesta placa de vídeo; a próxima partida começa ' + (sh ? 'sem a sombra do sol' : 'na qualidade ' + GFXQ[GFX.lv].nm), life: 8 };
+}
+if (typeof console !== 'undefined' && console.error && !console.error.__gfx) {
+  const ce = console.error, f = function (...a) {
+    ce.apply(console, a);
+    try { if (!GFX.shE && typeof a[0] === 'string' && a[0].indexOf('THREE.WebGLProgram: shader error') === 0) { GFX.shE = 1; GFX.shL = GFX.lost; setTimeout(gfxShaderErr, 1500); } } catch (e) {}
+  };
+  f.__gfx = true; console.error = f;
+}
+/* the options' switch of the sun's shadow: what it says (on, off, or off on this card) */
+function gfxShTab() {
+  const b = typeof document !== 'undefined' && document.getElementById && document.getElementById('gfxSombra'); if (!b) return;
+  const on = !GFX.noSh, s = b.querySelector && b.querySelector('span');
+  b.setAttribute('aria-pressed', String(on));
+  if (s) s.textContent = GFX.risk ? 'desligada nesta placa' : on ? 'ligada (só na Alta)' : 'desligada';
+  b.title = GFX.risk ? 'A sombra do sol derruba o desenho nesta placa de vídeo (o driver cai nela): fica desligada'
+    : 'Sombra do sol na qualidade Alta: mais bonita, mas pesa e derruba o desenho em algumas placas de vídeo. Se a tela travar, o jogo a desliga sozinho. Vale a partir da próxima partida';
 }
 function gfxAuto() {
   gfxRisk();
@@ -74179,7 +74208,7 @@ function gfxDead() {
 }
 function gfxShadowOff() {
   renderer.shadowMap.enabled = false;
-  if (ENV.sh) { ENV.sh.castShadow = false; ENV.sh = null; }   // the lights' hash changes: every lit program is made again without USE_SHADOWMAP
+  if (ENV.sh) { ENV.sh.castShadow = false; ENV.sh.target.position.set(0, 0, 0); ENV.sh.target.updateMatrixWorld(); ENV.sh = null; }   // the lights' hash changes: every lit program is made again without USE_SHADOWMAP; the target back at 0, where the sky's sun points from (sky3: a unit vector; the shadow's box had moved the target to the eye, and the ground went dark, lit from the wrong side: cafe, RTX 3060)
   if (ENV.terrain) ENV.terrain.receiveShadow = false;
 }
 function gfxLost(el) {
@@ -74193,7 +74222,8 @@ function gfxLost(el) {
   el.addEventListener('webglcontextrestored', () => {
     const sh = GFX.why === 'sombra'; GFX.why = null; clearTimeout(GFX.deadT);
     if (GFX.dead) { GFX.dead.remove(); GFX.dead = null; }
-    if (sh) { gfxShadow(false); gfxShadowOff(); } else resize();   // a level down: its resolution at once (resize reads GFXQ[GFX.lv].dpr), the rest with the next world
+    if (sh) { gfxShadow(false); gfxShadowOff(); } else resize();
+    gfxShTab();   // a level down: its resolution at once (resize reads GFXQ[GFX.lv].dpr), the rest with the next world
     if (VS.impRT) vegBakeDraw(VS.impRT, VS.impG);
     if (playMode === 'demo') { if (!sh && ready) startDemo(); return; }
     if (S) S.banner = sh ? { text: 'Sombras do sol desligadas', sub: 'A placa de vídeo caiu ao desenhar as sombras; o resto da qualidade ' + GFXQ[GFX.lv].nm + ' continua (escolha ' + GFXQ[GFX.lv].nm + ' nas opções para tentar de novo)', life: 8 }
@@ -74214,11 +74244,23 @@ function gfxSet(q) {
   const seg = document.createElement('div'); seg.className = 'seg sky-seg'; seg.id = 'gfxs'; seg.setAttribute('role', 'tablist'); seg.setAttribute('aria-label', 'Qualidade gráfica');
   for (const g of GFXQ) {
     const b = document.createElement('button'); b.className = 'tab'; b.type = 'button'; b.setAttribute('role', 'tab'); b.dataset.gfx = g.k; b.setAttribute('aria-selected', String(g.k === GFXQ[GFX.lv].k));
-    b.title = 'Gráficos ' + g.nm + (g.k === 'baixa' ? ': para placas de vídeo integradas' : g.k === 'alta' ? ': sombras do sol e mais detalhe, para placas dedicadas' : ': chão, água e nuvens detalhados');
+    b.title = 'Gráficos ' + g.nm + (g.k === 'baixa' ? ': para placas de vídeo integradas' : g.k === 'alta' ? ': mais detalhe, para placas dedicadas (a sombra do sol se liga ao lado)' : ': chão, água e nuvens detalhados');
     const t = document.createElement('b'), s = document.createElement('span'); t.textContent = g.nm; s.textContent = 'gráficos ' + g.sub; b.append(t, s);
-    b.addEventListener('click', () => { if (GFX.noSh && g.sh0 && !GFX.risk) gfxShadow(true); gfxSet(g.k); }); seg.append(b);   // Alta picked again: its shadow tried again
+    b.addEventListener('click', () => gfxSet(g.k)); seg.append(b);
   }
-  const o = document.getElementById('optGfxN'); if (o && o.parentNode) o.parentNode.insertBefore(seg, o); else { const h = document.querySelector('.hg-top'); if (h) h.append(seg); }   // in Opções (cf-pol2 P23: it was hidden in Partida)
+  {   // the sun's shadow: off unless turned on here (gfxShadow), with what it risks in its title
+    const b = document.createElement('button'), t = document.createElement('b'), s = document.createElement('span');
+    b.className = 'tab'; b.type = 'button'; b.id = 'gfxSombra'; t.textContent = 'Sombra do sol'; b.append(t, s);
+    b.addEventListener('click', () => {
+      if (GFX.risk) return gfxShTab();
+      gfxShadow(GFX.noSh); gfxShTab();
+      if (ready && playMode === 'demo') startDemo();   // in a match, the next world takes it
+      else if (typeof S !== 'undefined' && S && playMode !== 'demo') S.banner = { text: 'Sombra do sol ' + (GFX.noSh ? 'desligada' : 'ligada'), sub: GFX.noSh ? 'A partir da próxima partida' : 'Na Alta, a partir da próxima partida; se a tela travar, o jogo a desliga sozinho', life: 5 };
+    });
+    seg.append(b);
+  }
+  const o = document.getElementById('optGfxN'); if (o && o.parentNode) o.parentNode.insertBefore(seg, o); else { const h = document.querySelector('.hg-top'); if (h) h.append(seg); }
+  gfxShTab();   // in Opções (cf-pol2 P23: it was hidden in Partida)
 })();
 /* the HUD: the hour, the light and the weather, under the match's bar, and what the keys 6 and 7 give */
 const SKYTXT = { pre: { dia: ['Dia', 'começa às 9 h'], tarde: ['Entardecer', 'anoitece na partida'], noite: ['Noite', 'começa às 23 h'], ciclo: ['Ciclo', 'um dia por hora'] },
@@ -75101,15 +75143,20 @@ function boot() {
     renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
     camera = new THREE.PerspectiveCamera(60, 1, 2, 30000);
   } catch (e) {
-    buildHangarFallback(); return;
+    buildHangarFallback(typeof THREE === 'undefined' ? 'three' : 'webgl'); return;
   }
   ready = true; resize(); addEventListener('resize', resize);
   trnUi(); cmdUi();
   buildHangar(); startDemo();
   requestAnimationFrame(frame);
 }
-function buildHangarFallback() {
-  $('#briefing').classList.add('err'); $('#briefing').textContent = 'Este navegador não conseguiu abrir o WebGL, que o jogo usa para desenhar em 3D. Abra a página em um navegador com aceleração gráfica ligada.';
+/* the page cannot draw: three.js did not load (no internet, or a blocker on its CDN), or the browser refused WebGL. After the video card's
+   process fell a few times a Chromium (Chrome, Brave, Edge) blocks WebGL for the page until it is restarted, and a recent one no longer
+   falls back to drawing in software: say which, and what to do (cf-texturas: the owner's Brave on Linux, after the sun's shadow fell) */
+function buildHangarFallback(why) {
+  $('#briefing').classList.add('err');
+  $('#briefing').textContent = why === 'three' ? 'O motor 3D do jogo (three.js) não carregou. Confira a internet ou se um bloqueador impediu cdnjs.cloudflare.com, e recarregue a página.'
+    : 'O navegador recusou o WebGL, que o jogo usa para desenhar em 3D. Depois de a placa de vídeo cair algumas vezes o navegador o bloqueia até ser reiniciado: feche e abra o navegador (no Brave, brave://restart; no Chrome, chrome://restart) e volte. Se continuar, veja em brave://gpu ou chrome://gpu se o WebGL está ligado.';
   $('#btnLaunch').disabled = true;
 }
 /* ---------- the models pack (NOT TESTED; docs/nao-testado/cf-pack-modelos.md) ----------
@@ -78121,7 +78168,8 @@ postBoxes = (g => (f, box, p, st) => {
 /* a canvas of one look, seamless, cut out where it is not cloth */
 function camTex(look) {
   const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N;
-  const g = cv.getContext('2d'), P = CAMV.pal[look] || CAMV.pal.m0, R = rngOf(look === 'ww2' ? 44 : look === 'm0' ? 45 : look === 'm1' ? 46 : 47), col = i => '#' + P[i % P.length].toString(16).padStart(6, '0');
+  const g = cv.getContext('2d', { willReadFrequently: true }), P = CAMV.pal[look] || CAMV.pal.m0,   // kept in the processor's memory: a canvas of 256 x 256 Chrome may keep on the video card, blank when its process falls (cf-texturas, as cf-predios's city sheet)
+    R = rngOf(look === 'ww2' ? 44 : look === 'm0' ? 45 : look === 'm1' ? 46 : 47), col = i => '#' + P[i % P.length].toString(16).padStart(6, '0');
   const wrap = (x, y, fn) => {   // fn draws the same at each copy (its random values taken before): a copy drawn anew across an edge left a seam where the net repeats
     for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) if (Math.abs(x + ox - N / 2) < N * .75 && Math.abs(y + oy - N / 2) < N * .75) { g.save(); g.translate(x + ox, y + oy); fn(); g.restore(); } };
   g.strokeStyle = look === 'ww2' ? '#4a3d28' : '#26281e'; g.lineWidth = look === 'ww2' ? 2.2 : 1.4;   // the net's string

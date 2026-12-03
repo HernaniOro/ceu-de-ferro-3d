@@ -26,7 +26,8 @@ console.log('-- the levels --');
   const { $ } = load(), Q = $('GFXQ');
   ok(Q.length === 3 && Q.map(q => q.k).join() === 'baixa,media,alta', 'three levels: Baixa, Média, Alta');
   ok(Q[0].det < Q[1].det && Q[1].det < Q[2].det && Q[0].dpr <= Q[1].dpr && Q[1].dpr <= Q[2].dpr, 'each level draws the ground in more detail and at no fewer pixels than the one below');
-  ok(!Q[0].shadow && !Q[1].shadow && Q[2].shadow > 0, 'only Alta has the sun cast shadows');
+  ok(!Q[0].sh0 && !Q[1].sh0 && Q[2].sh0 > 0, 'only Alta has the sun cast shadows (sh0: when turned on in the options)');
+  ok(!Q[2].shadow, 'and it is off until turned on (cf-texturas: the shadow map killed the GPU process on some cards before the first frame)');
   ok($('gfxLevel()') === 1, 'with nothing picked and no video card seen yet, the level is Média');
 }
 

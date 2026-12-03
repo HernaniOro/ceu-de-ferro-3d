@@ -75029,14 +75029,22 @@ function xInit2(g, lv) {
   const geo = new THREE.IcosahedronGeometry(1, 0), pa = geo.attributes.position;
   for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), k = .7 + .6 * hash2(Math.round(x * 50), Math.round(y * 50) + Math.round(z * 50) * 7, 3); pa.setXYZ(i, x * k * 1.25, y * k * .75, z * k); }
   geo.computeVertexNormals();
-  const dm = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: 0xffffff }), nD);
-  dm.instanceMatrix.setUsage(THREE.DynamicDrawUsage); dm.count = 0; dm.frustumCulled = false; dm.visible = !XOFF.has('sem-estilhacos'); g.add(dm);
-  if (dm.setColorAt) { dm.setColorAt(0, new THREE.Color(1, 1, 1)); dm.instanceColor.setUsage(THREE.DynamicDrawUsage); }
-  F.D = { m: dm, p: new Float32Array(nD * XDS), n: nD, i: 0, o: new THREE.Object3D(), c: new THREE.Color() };
+  /* the chunks in one plain buffer the CPU fills each frame (nV corners a chunk): an InstancedMesh with instanceColor took the WebGL of a
+     card down on ANGLE's OpenGL (Linux, NVIDIA; cf-explosoes 3) */
+  const nV = pa.count, bp = Float32Array.from(pa.array), bn = Float32Array.from(geo.attributes.normal.array);
+  const dg = new THREE.BufferGeometry(), dP = new Float32Array(nD * nV * 3), dN = new Float32Array(nD * nV * 3), dC = new Float32Array(nD * nV * 3);
+  dg.setAttribute('position', new THREE.BufferAttribute(dP, 3).setUsage(THREE.DynamicDrawUsage)); dg.setAttribute('normal', new THREE.BufferAttribute(dN, 3).setUsage(THREE.DynamicDrawUsage));
+  dg.setAttribute('color', new THREE.BufferAttribute(dC, 3).setUsage(THREE.DynamicDrawUsage)); dg.setDrawRange(0, 0); geo.dispose();
+  const dm = new THREE.Mesh(dg, new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }));
+  dm.frustumCulled = false; dm.visible = false; g.add(dm);
+  F.D = { m: dm, p: new Float32Array(nD * XDS), n: nD, i: 0, o: new THREE.Object3D(), nV, bp, bn, dP, dN, dC };
   const sg = new THREE.BufferGeometry(), sp = new Float32Array(nS * 6), sc = new Float32Array(nS * 6);
-  sg.setAttribute('position', new THREE.BufferAttribute(sp, 3).setUsage(THREE.DynamicDrawUsage)); sg.setAttribute('color', new THREE.BufferAttribute(sc, 3).setUsage(THREE.DynamicDrawUsage));
-  const sl = new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
-  sl.frustumCulled = false; sl.renderOrder = 3; sl.visible = !XOFF.has('sem-faiscas'); g.add(sl);
+  sg.setAttribute('position', new THREE.BufferAttribute(sp, 3).setUsage(THREE.DynamicDrawUsage)); sg.setAttribute('sc', new THREE.BufferAttribute(sc, 3).setUsage(THREE.DynamicDrawUsage));
+  sg.setDrawRange(0, 0);
+  const sl = new THREE.LineSegments(sg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+    vertexShader: 'attribute vec3 sc; varying vec3 vC; void main(){ vC = sc; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying vec3 vC; void main(){ gl_FragColor = vec4(vC, 1.0); }' }));
+  sl.frustumCulled = false; sl.renderOrder = 3; sl.visible = false; g.add(sl);
   F.SP = { m: sl, p: new Float32Array(nS * 8), n: nS, i: 0, pos: sp, col: sc };
   F.R = []; const rg = new THREE.RingGeometry(.55, 1, 56, 1); rg.rotateX(-Math.PI / 2);
   for (let i = 0; i < F.grN; i++) {
@@ -75093,6 +75101,21 @@ function xHit(x, y, z, k, s) {
   xp(4, x, y + .2, z, 0, rand(.4, 1), 0, rand(.7, 1.1), .25 * (.6 + s), 1.6 * (.6 + s), 0, 2.2, .6);
 }
 const XHIT = { far: 220 };
+/* chunk k's corners into the debris buffer: the base chunk turned, scaled and placed by the matrix e (column-major), its normals turned */
+function xDebPut(D, k, e, r, g, b) {
+  const n = D.nV, bp = D.bp, bn = D.bn, P = D.dP, N = D.dN, C = D.dC, o = k * n * 3;
+  const sx = Math.hypot(e[0], e[1], e[2]);
+  for (let q = 0; q < 16; q++) if (!Number.isFinite(e[q])) return false;   // a chunk gone wrong (off the map, a NaN) is not drawn
+  if (!(sx > 1e-4)) return false;
+  for (let v = 0, q = 0; v < n; v++, q += 3) {
+    const x = bp[q], y = bp[q + 1], z = bp[q + 2], i = o + q;
+    P[i] = e[0] * x + e[4] * y + e[8] * z + e[12]; P[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; P[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    const a = bn[q], b2 = bn[q + 1], c = bn[q + 2];
+    N[i] = (e[0] * a + e[4] * b2 + e[8] * c) / sx; N[i + 1] = (e[1] * a + e[5] * b2 + e[9] * c) / sx; N[i + 2] = (e[2] * a + e[6] * b2 + e[10] * c) / sx;
+    C[i] = r; C[i + 1] = g; C[i + 2] = b;
+  }
+  return true;
+}
 function xFrame2(dt) {
   const F = XFX, D = F.D, Sp = F.SP; if (!D) return;
   const P = D.p, m = D.m, o = D.o; let k = 0;
@@ -75113,10 +75136,10 @@ function xFrame2(dt) {
     const sc = s * Math.min(1, (P[j + 7] - t) / .8);
     XQ.v.set(P[j + 9], P[j + 10], P[j + 11]); XQ.q.setFromAxisAngle(XQ.v, P[j + 15]);
     o.position.set(P[j], P[j + 1], P[j + 2]); o.quaternion.copy(XQ.q); o.scale.set(sc, sc, sc); o.updateMatrix();
-    m.setMatrixAt(k, o.matrix); if (m.setColorAt) m.setColorAt(k, D.c.setRGB(P[j + 16], P[j + 17], P[j + 17] * .72));
-    k++;
+    if (xDebPut(D, k, o.matrix.elements, P[j + 16], P[j + 17], P[j + 17] * .72)) k++;
   }
-  m.count = k; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  const dg = m.geometry; dg.setDrawRange(0, k * D.nV); m.visible = k > 0 && !XOFF.has('sem-estilhacos');
+  if (k) for (const a of ['position', 'normal', 'color']) { const at = dg.attributes[a]; at.updateRange.offset = 0; at.updateRange.count = k * D.nV * 3; at.needsUpdate = true; }
   const Q = Sp.p, pos = Sp.pos, col = Sp.col; let n = 0;
   for (let i = 0, j = 0; i < Sp.n; i++, j += 8) {
     const L = Q[j + 7]; if (L <= 0) continue;
@@ -75129,8 +75152,8 @@ function xFrame2(dt) {
     col[b] = f; col[b + 1] = f * xMix(.92, .55, v); col[b + 2] = f * xMix(.7, .2, v); col[b + 3] = f * .5; col[b + 4] = f * .18; col[b + 5] = f * .04;
     n++;
   }
-  const ge = Sp.m.geometry; ge.setDrawRange(0, n * 2);
-  if (n) for (const a of ['position', 'color']) { const at = ge.attributes[a]; at.updateRange.offset = 0; at.updateRange.count = n * 6; at.needsUpdate = true; }
+  const ge = Sp.m.geometry; ge.setDrawRange(0, n * 2); Sp.m.visible = n > 0 && !XOFF.has('sem-faiscas');
+  if (n) for (const a of ['position', 'sc']) { const at = ge.attributes[a]; at.updateRange.offset = 0; at.updateRange.count = n * 6; at.needsUpdate = true; }
   for (const r of F.R) {
     const U = r.userData; if (U.t >= U.T) { r.visible = false; continue; }
     U.t += dt; const v = Math.min(1, U.t / U.T), R = U.r * (.35 + 5.2 * (1 - (1 - v) * (1 - v)));

@@ -129,11 +129,14 @@ console.log('-- the smoke\'s flipbook --');
 console.log('-- what flies --');
 {
   /* a chunk's pool on flat ground at 0, the meshes recording nothing */
-  const nop = () => {}, D = { p: null, n: 4, i: 0, m: { setMatrixAt: nop, instanceMatrix: {}, count: 0 }, o: { position: { set: nop }, quaternion: { copy: nop }, scale: { set: nop }, updateMatrix: nop }, c: { setRGB: nop } };
+  const nop = () => {}, at = () => ({ updateRange: {} }), nV = 3, D = { p: null, n: 4, i: 0, nV, bp: new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]), bn: new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]),
+    dP: new Float32Array(4 * nV * 3), dN: new Float32Array(4 * nV * 3), dC: new Float32Array(4 * nV * 3),
+    m: { visible: false, geometry: { drawn: 0, setDrawRange(a, b) { this.drawn = b; }, attributes: { position: at(), normal: at(), color: at() } } },
+    o: { position: { set(x, y, z) { this.v = [x, y, z]; } }, quaternion: { copy: nop }, scale: { set(x) { this.s = x; } }, updateMatrix() { const p = this.position.v || [0, 0, 0], s = this.scale.s || 1; this.matrix.elements = [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, p[0], p[1], p[2], 1]; }, matrix: { elements: [] } } };
   const ctx = vm.createContext({ XOFF: new Set(), Math, GR: 9.81, rand: (a, b) => a + Math.random() * (b - a), hgt: () => 0, clamp: (v, a, b) => (v < a ? a : v > b ? b : v), xMix: (a, b, k) => a + (b - a) * k,
     xp: nop, xShakeFrame: nop, XQ: { v: { set: nop }, q: { setFromAxisAngle: nop } },
     XFX: { D, SP: { p: new Float32Array(0), n: 0, pos: [], col: [], m: { geometry: { setDrawRange: nop, attributes: {} } } }, R: [], L: [], u: { amb: { value: 1 } } } });
-  vm.runInContext(line('const XDS = ') + '\n' + fn('function xDeb(') + fn('function xFrame2(') + '\n;globalThis.$ = s => eval(s);', ctx);
+  vm.runInContext(line('const XDS = ') + '\n' + fn('function xDeb(') + fn('function xDebPut(') + fn('function xFrame2(') + '\n;globalThis.$ = s => eval(s);', ctx);
   D.p = new Float32Array(D.n * ctx.$('XDS'));
   ctx.$('xDeb')(0, 20, 0, 3, 0, 0, .4, false, false);
   let ups = 0, prev = 0, low = 1e9, rest = -1;
@@ -147,6 +150,16 @@ console.log('-- what flies --');
   ok(ups === 1, 'a chunk dropped from 20 m bounces once (' + ups + ')');
   ok(rest > 0 && low >= 0, 'then rests on the ground, never under it (lowest ' + low.toFixed(2) + ' m)');
   ok(D.p[7] <= 0, 'and goes away after');
+  ok(!D.m.visible && D.m.geometry.drawn === 0, 'with no chunk left nothing is drawn (the debris mesh is hidden, its draw range 0)');
+  /* while a chunk flies, the plain buffer holds its corners where it is: the base chunk scaled and moved by its matrix */
+  {
+    D.i = 0; ctx.$('xDeb')(10, 50, -4, 0, 0, 0, .5, false, true); ctx.$('xFrame2')(1 / 60);
+    const y = D.p[1], cx = [D.dP[0], D.dP[1], D.dP[2]];
+    ok(D.m.visible && D.m.geometry.drawn === nV, 'a flying chunk is drawn: ' + nV + ' corners');
+    /* a chunk whose place went NaN (off the map) is left out of the buffer, never written to the card */
+    { const keep = D.dP.slice(); ok(ctx.$('xDebPut')(D, 1, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, NaN, 0, 0, 1], 1, 1, 1) === false && ctx.$('xDebPut')(D, 1, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], 1, 1, 1) === false && D.dP.every((v, i) => v === keep[i]), 'a chunk with a NaN place or no size is not written'); }
+    ok(Math.abs(cx[0] - (10 + .5)) < 1e-6 && Math.abs(cx[1] - y) < 1e-6 && Math.abs(cx[2] + 4) < 1e-6, 'its first corner sits at the chunk plus the base corner times its size (' + cx.map(v => v.toFixed(2)).join(' ') + ')');
+  }
 
   /* a burst's sparks, chunks and dust ring over land and over water */
   const ring = () => ({ userData: { t: 1, T: 1 }, position: { set(x, y, z) { this.y = y; } }, material: { uniforms: { c: { value: { setRGB(r, g, b) { this.rgb = [r, g, b]; } } } } } });

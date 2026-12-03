@@ -158,7 +158,7 @@ console.log('-- a weak card: the smoke and the puffs\' size --');
       rand: (a, b) => (a + b) / 2, xDir: () => [0, 1, 0], xInit: nop, xMark: nop, xMush: nop, xBlast2: nop, xp: k => { kinds[k] = (kinds[k] || 0) + 1; }, GR: 9.81, TAU: 2 * Math.PI });
     vm.runInContext(XFXsrc + '\n' + line('const XSTY = {') + '\n' + line('const XSTB = ') + '\n' + line('const xSt = ') + '\n' + line('const XSHL = ') + '\n' + line('const xCls = ') + '\n' + fn('function xBlast(') +
       '\n;globalThis.$ = s => eval(s);', ctx);
-    Object.assign(ctx.$('XFX'), { sc: scene, S, lv, p: [1], A: { n: alive }, L: [], H: [], E: [] });
+    Object.assign(ctx.$('XFX'), { sc: scene, S, lv, p: [1], A: { n: 0 }, B: { n: alive }, L: [], H: [], E: [] });   // B: the smoke and dust (normal blending); A: the fire (additive)
     ctx.$('xBlast')(0, 200, 0, 20);
     return { smoke: kinds[3] || 0, fire: kinds[1] || 0, X: ctx.$('XFX') };
   };
@@ -171,5 +171,13 @@ console.log('-- a weak card: the smoke and the puffs\' size --');
   const pm = X.pMax;
   ok(pm[0] < pm[1] && pm[1] < pm[2] && pm[0] <= 256, 'a puff is drawn narrower on the lower qualities, at most 256 px on Baixa (' + pm.join(', ') + ')');
   ok(X.atlas[0] <= 128, 'Baixa makes the smallest flipbook (' + X.atlas[0] + ' px)');
+  /* a full sky: xPut stops drawing smoke past the frame's net on Baixa, whatever the pool holds */
+  {
+    const c2 = vm.createContext({ Math });
+    vm.runInContext(fn('function xPut(') + '\n;globalThis.$ = s => eval(s);', c2);
+    const n = 3000, T = { pos: new Float32Array(n * 3), pc: new Float32Array(n * 4), sz: new Float32Array(n), sd: new Float32Array(n), ag: new Float32Array(n), gh: new Float32Array(n), n: 0, max: n, cap: Math.min(n, X.bCap[0]) };
+    for (let i = 0; i < n; i++) c2.$('xPut')(T, 0, 0, 0, 1, 1, 1, 1, 1, 0);
+    ok(T.n === X.bCap[0] && T.n < n, 'on Baixa at most ' + X.bCap[0] + ' smoke puffs are drawn in a frame (' + T.n + ' of ' + n + ' asked)');
+  }
 }
 done();

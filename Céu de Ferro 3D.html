@@ -74680,8 +74680,9 @@ const XFX = {
   deb: [3, 7, 12, 18, 26], debS: [.12, .22, .38, .55, .75], debN: [40, 120, 220], spk: [8, 14, 22, 30, 40], spkN: [60, 160, 300],
   gr: [0, .6, 1, 1.25, 1.5], grT: [0, .45, .6, .8, 1], grN: 6, atlas: [128, 512, 512], trail: [0, 0, 2, 3, 4],
   /* a weak or integrated card (cf-explosoes 3): pMax, the widest a puff is drawn, px; aMax, the smoke and dust alive past which a burst throws
-     less smoke (the overdraw of big soft puffs one over another is what stalls such a card; Alta keeps it all) */
-  pMax: [256, 384, 640], aMax: [450, 1000, 1e9],
+     less smoke (the overdraw of big soft puffs one over another is what stalls such a card; Alta keeps it all); bCap, the most smoke and dust
+     puffs drawn in a frame whatever comes (a net under aMax) */
+  pMax: [256, 384, 640], aMax: [450, 1000, 1e9], bCap: [700, 1500, 1e9],
   sc: null, S: null, lv: -1, t: 0, i: 0, p: null, err: 0
 };
 /* the look's direction (cf-explosoes 2), Cinema, the captain's choice (2026-12-02, on the board of the three), every count and time above scaled by it: fire (the fireball's size and count) and fireL (how long it
@@ -74701,7 +74702,8 @@ const XV = 'attribute float size; attribute float sd; attribute vec4 pc; attribu
   'varying float va; varying vec2 vRot; varying float vWy; varying float vHalf; varying float vNear; void main(){ vc = pc; vs = sd; va = ag; vec4 mv = modelViewMatrix * vec4(position, 1.0); vSun = normalize((viewMatrix * vec4(sunW, 0.0)).xyz); float ps = size * scale / max(-mv.z, 0.1); gl_PointSize = clamp(ps, 1.5, pMax); vf = smoothstep(fN, fF, -mv.z);' +
   ' float an = (1.0 - step(1.5, sd)) * (fract(sd * 7.31) * 6.2832 + uT * (fract(sd * 3.7) - 0.5) * 0.8); vRot = vec2(cos(an), sin(an));' +
   ' vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz; vec3 dv = normalize(wp - cameraPosition); vWy = wp.y - gh; vHalf = 0.5 * size * min(1.0, gl_PointSize / max(ps, 0.001)) * sqrt(max(0.0, 1.0 - dv.y * dv.y)) + 0.001;' +
-  ' vNear = smoothstep(0.5, 0.5 + size * 0.7, -mv.z); gl_Position = projectionMatrix * mv; }';
+  ' vNear = smoothstep(0.5, 0.5 + size * 0.7, -mv.z); gl_Position = projectionMatrix * mv;' +
+  ' if (vNear < 0.01 || pc.a < 0.004) { gl_PointSize = 0.0; gl_Position = vec4(2.0, 2.0, 2.0, 1.0); } }';   // a puff the eye is inside, or spent, is drawn not at all (it filled the screen for nothing)
 /* the fire's sprites (sd 2 and up, xFrame) are flames: narrow at the top, hot at the foot, their edge torn by the noise; the rest round.
    the smoke and the dust (cf-explosoes 2): a puff of the flipbook (xAtlas: one of 4 shapes, its age crossfading 4 stages from a tight ball to
    a torn wisp), turned by its seed and slowly spinning, lit by the sun through the puff's own normals (sunK of it; the old light from above at
@@ -74789,7 +74791,7 @@ function xInit() {
   const lv = clamp(GFX.lv | 0, 0, 2), N = XFX.n[lv], nm = XFX.mush[lv], g = new THREE.Group();
   Object.assign(XFX, { g, lv, N, sc: scene, S, t: S.t, i: 0, p: new Float32Array(N * XST) });
   const u = XFX.u = { fN: { value: 1e9 }, fF: { value: 2e9 }, fC: { value: new THREE.Color() }, amb: { value: 1 }, uT: { value: 0 }, atlas: { value: xAtlas(XFX.atlas[lv]) }, pMax: { value: XFX.pMax[lv] }, one: lv === 0 };
-  XFX.B = xPts(N + nm * 100, false, u); XFX.A = xPts(N + nm * 12, true, u); g.add(XFX.B.m, XFX.A.m);
+  XFX.B = xPts(N + nm * 100, false, u); XFX.B.cap = Math.min(XFX.B.max, XFX.bCap[lv]); XFX.A = xPts(N + nm * 12, true, u); g.add(XFX.B.m, XFX.A.m);
   XFX.M = []; for (let i = 0; i < nm; i++) XFX.M.push({ on: false, x: 0, y: 0, z: 0, r: 0, H: 0, H0: 0, Rc: 0, Rc0: 0, t: 0, L: 0, sd: 0 });
   XFX.L = []; for (let i = 0; i < XFX.lights[lv]; i++) { const l = new THREE.PointLight(0xffa050, 0, 100, 2); l.userData.i0 = 0; l.userData.t = 1; l.userData.L = 1; g.add(l); XFX.L.push(l); }
   XFX.H = []; const sg = new THREE.SphereGeometry(1, 24, 12);
@@ -74831,7 +74833,7 @@ function xBlast(x, y, z, r) {
   if (gnd && !wet && (c >= 3 || d < F.mfar)) xMark(x, z, r, c);
   if (c >= 3 && gnd) xMush(x, wet ? S.T.WL : gy, z, r, c);
   if (c < 3 && d > F.far) return true;
-  const St = xSt(), q = F.q[F.lv] * (d < 1500 ? 1 : d < 3500 ? .6 : .35), hz = Math.min(1, F.aMax[F.lv] / Math.max(1, F.A ? F.A.n : 0)), n = (a, k) => Math.max(a[c] ? 1 : 0, Math.round(a[c] * q * (k || 1))), hm = Math.min(70, r * F.up[c] * .65), vu = Math.sqrt(2 * GR * hm);
+  const St = xSt(), q = F.q[F.lv] * (d < 1500 ? 1 : d < 3500 ? .6 : .35), hz = Math.min(1, F.aMax[F.lv] / Math.max(1, F.B ? F.B.n : 0)), n = (a, k) => Math.max(a[c] ? 1 : 0, Math.round(a[c] * q * (k || 1))), hm = Math.min(70, r * F.up[c] * .65), vu = Math.sqrt(2 * GR * hm);
   xp(0, x, y + r * .1, z, 0, 0, 0, F.lightL[c] + .06, r * .9, r * 2.2, 0, 0, 0);   // the flash
   for (let i = 0, m = n(F.fire, St.fire); i < m; i++) { const D = xDir(gnd), v = r * rand(.5, 1.1) * 1.2; xp(1, x + rand(-.1, .1) * r, y + r * .05, z + rand(-.1, .1) * r, D[0] * v, D[1] * v, D[2] * v, (.35 + .25 * c) * rand(.7, 1.25) * St.fireL, r * .22, r * rand(.45, .65) * Math.sqrt(St.fire), -2 - c, 3.5, .3); }
   for (let i = 0, m = n(F.ember); i < m; i++) { const D = xDir(gnd), v = r * rand(.8, 2.2) * .9 + 8; xp(2, x, y + .5, z, D[0] * v, D[1] * v, D[2] * v, rand(.6, 1.6) + c * .15, .35 + r * .012, 0, GR, .5, 0, 0, gnd ? gy - .5 : -1e9); }
@@ -74889,7 +74891,7 @@ function xMush(x, y, z, r, c) {
 }
 /* ag: its age (0..1) for the flipbook, plus 2 for black smoke still hot from its fire; gh: the ground it fades into (none: far under) */
 function xPut(T, x, y, z, r, g, b, a, s, sd, ag, gh) {
-  if (T.n >= T.max) return; const i = T.n++;
+  if (T.n >= (T.cap || T.max)) return; const i = T.n++;
   T.pos[i * 3] = x; T.pos[i * 3 + 1] = y; T.pos[i * 3 + 2] = z; T.pc[i * 4] = r; T.pc[i * 4 + 1] = g; T.pc[i * 4 + 2] = b; T.pc[i * 4 + 3] = a; T.sz[i] = s; T.sd[i] = sd;
   T.ag[i] = ag === undefined ? .35 : ag; T.gh[i] = gh === undefined ? -1e4 : gh;
 }

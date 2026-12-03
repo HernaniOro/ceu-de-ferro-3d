@@ -74692,8 +74692,10 @@ const XFX = {
    ?xfx=sem-anel,sem-fumaca,... (sem-xfx all of it, the old puffs; sem-fumaca the smoke and dust; sem-fogo the fire and the flash; sem-atlas the
    smoke without its flipbook texture; sem-suave without the soft edge; sem-giro the puffs unturned; pontos-pequenos every puff at most 64 px;
    sem-anel; sem-casca the shock shell; sem-faiscas; sem-estilhacos the chunks; sem-luz; sem-tremor; sem-rajada the grass's gust; sem-veu;
-   sem-precompilar the programs made when first drawn, not when the pools are made). The console says which are off */
+   sem-precompilar the programs made when first drawn, not when the pools are made; sem-tudo all of these and none of the hooks on blastFx, puff
+   and drawHud). The console says which are off */
 const XOFF = (() => { try { const v = new URLSearchParams(location.search).get('xfx'); return new Set((v || '').split(',').map(t => t.trim()).filter(Boolean)); } catch (e) { return new Set(); } })();
+if (XOFF.has('sem-tudo')) for (const k of ['sem-xfx', 'sem-tremor', 'sem-rajada', 'sem-veu']) XOFF.add(k);   // and the hooks below are not put in: the page runs as before cf-explosoes, the old bursts' module off too
 if (XOFF.size) { console.info('XFX: desligados por ?xfx=: ' + [...XOFF].join(', ')); if (XOFF.has('sem-xfx')) XFX.on = 0; if (XOFF.has('sem-luz')) XFX.lights = [0, 0, 0]; if (XOFF.has('pontos-pequenos')) XFX.pMax = [64, 64, 64]; }
 const XSTY = { fire: 1.35, fireL: 1.2, smoke: 1.3, smL: 1.5, debris: 1.6, spark: 1.6, flash: 1.5, veil: .4, shake: 1.5, ring: 1.25 };
 /* on Baixa (the quality an integrated card starts on) what costs the card is trimmed: less and shorter fire and smoke, fewer chunks, sparks and
@@ -75184,9 +75186,9 @@ function xShakeCam(p, seat) {
   camera.rotateX(H.rot[0] * t2 * n(1, 1.3) + kick * cf * H.kick[1]); camera.rotateY(H.rot[1] * t2 * n(.93, 4.1)); camera.rotateZ(H.rot[2] * t2 * n(.81, 7.7));
 }
 /* only a burst the view draws (not one inside the nuke, which hushes fx.blast and shakes by its own front) */
-blastFx = (g => (x, y, z, r) => { const s0 = S.shake, own = fx.blast === XFX.fb; g(x, y, z, r); if (XSH.on && own) { S.shake = s0; xShakeAdd(x, y, z, r); } })(blastFx);
-puff = (g => (x, y, z, k, s, vx, vy, vz, e) => { g(x, y, z, k, s, vx, vy, vz, e); if ((k === 'dust' || k === 'spark') && s <= 1) try { xHit(x, y, z, k, s); } catch (er) { if (!XFX.err++) console.warn('XFX', er); } })(puff);
-drawHud = (g => () => { g(); const a = (XFX.vl || 0) * Math.exp(-(S && S.t - (XFX.vlT || 0)) / .12); if (a > .01 && playMode === 'play') { hx.fillStyle = 'rgba(255,244,226,' + Math.min(.6, a).toFixed(3) + ')'; hx.fillRect(0, 0, cw, ch); } })(drawHud);
+if (!XOFF.has('sem-tudo')) blastFx = (g => (x, y, z, r) => { const s0 = S.shake, own = fx.blast === XFX.fb; g(x, y, z, r); if (XSH.on && own) { S.shake = s0; xShakeAdd(x, y, z, r); } })(blastFx);
+if (!XOFF.has('sem-tudo')) puff = (g => (x, y, z, k, s, vx, vy, vz, e) => { g(x, y, z, k, s, vx, vy, vz, e); if ((k === 'dust' || k === 'spark') && s <= 1) try { xHit(x, y, z, k, s); } catch (er) { if (!XFX.err++) console.warn('XFX', er); } })(puff);
+if (!XOFF.has('sem-tudo')) drawHud = (g => () => { g(); const a = (XFX.vl || 0) * Math.exp(-(S && S.t - (XFX.vlT || 0)) / .12); if (a > .01 && playMode === 'play') { hx.fillStyle = 'rgba(255,244,226,' + Math.min(.6, a).toFixed(3) + ')'; hx.fillRect(0, 0, cw, ch); } })(drawHud);
 fx.blast = XFX.fb = (x, y, z, r) => { try { return xBlast(x, y, z, r); } catch (e) { if (!XFX.err++) console.warn('XFX', e); return false; } };
 /* the fires' light at night (cf-pol-graficos 3): of the four lights the flares cast on the ground, the trees and the houses (SKY3.u, sky3Ill),
    those no flare takes go to the fires nearest the eye, within far m: a crater that burns on (E), a burning wreck (wreck), a vehicle on fire or

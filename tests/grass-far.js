@@ -58,8 +58,8 @@ for (const lv of ['mid', 'high']) {
   const Q = VEG.Q[lv], V = { Q, St: { dens: 1, tall: 1 } };
   /* the bands as vegGrassInit makes them (its numbers, without the ground's arrays) */
   const R = Q.grass, x0 = VEG.xf[0] * R, x1 = VEG.xf[1] * R, mk = $('vegLayer');
-  const N = mk({ R, CS: VEG.chunk, sp: VEG.grid, thin: VEG.thin, band: new V4(-2, -1, x0, x1) }), F = mk({ R: Q.far, CS: VEG.fchunk, sp: Q.fgrid, thin: VEG.fthin, grow: VEG.grow, band: new V4(x0, x1, Q.far * .85, Q.far), far: true });
-  ok(new RegExp('band: new THREE\\.Vector4\\(-2, -1, Q\\.far \\? x0 : R \\* \\.55, Q\\.far \\? x1 : R\\)').test(cut('vegGrassInit')) && /band: new THREE\.Vector4\(x0, x1, Q\.far \* \.85, Q\.far\)/.test(cut('vegGrassInit')), lv + ': the bands here are vegGrassInit\'s');
+  const N = mk({ R, CS: VEG.chunk, sp: VEG.grid, thin: VEG.thin, band: new V4(-2, -1, x0, x1) }), F = mk({ R: Q.far, CS: VEG.fchunk, sp: Q.fgrid, thin: VEG.fthin, grow: VEG.grow, band: new V4(x0, x1, Q.far * VEG.fout, Q.far), far: true });
+  ok(new RegExp('band: new THREE\\.Vector4\\(-2, -1, Q\\.far \\? x0 : R \\* \\.55, Q\\.far \\? x1 : R\\)').test(cut('vegGrassInit')) && /band: new THREE\.Vector4\(x0, x1, Q\.far \* VEG\.fout, Q\.far\)/.test(cut('vegGrassInit')), lv + ': the bands here are vegGrassInit\'s');
   /* how much of the ground the blades cover at a distance (blades a m² × their width × their height), near plus far */
   const n0 = $('vegClump')(6), f0 = $('vegClump')(VEG.fblades, 2), bw = g => { const p = g.attributes.position.array; return Math.hypot(p[0] - p[3], p[2] - p[5]); };
   const cov = d => { const a = kept(N, d, 0), b = kept(F, d, 0); return a.k * 6 * bw(n0) * a.wc / (VEG.grid * VEG.grid) + b.k * VEG.fblades * bw(f0) * b.wc / (Q.fgrid * Q.fgrid); };
@@ -69,6 +69,11 @@ for (const lv of ['mid', 'high']) {
   let drop = 0, last = cov(x1 + 1);
   for (let d = x1 + 1; d < Q.far * .8; d += 2) { const c = cov(d); drop = Math.max(drop, (last - c) / last); last = c; }
   ok(drop < .06, lv + ': past it the tufts thin out smoothly to ' + Q.far + ' m (at most ' + (drop * 100).toFixed(1) + '% less every 2 m)');
+  /* the far band's own edge: from a helicopter a short fade (from .85 of its reach) showed as a line, the tufts darker than the ground past them */
+  const edge = fo => { const E = mk({ R: Q.far, CS: VEG.fchunk, sp: Q.fgrid, thin: VEG.fthin, grow: VEG.grow, band: new V4(x0, x1, Q.far * fo, Q.far), far: true }), cE = d => kept(E, d, 0).k * kept(E, d, 0).wc;
+    let st = 0; const c1 = cE(x1 + 1); for (let d = x1 + 1, l = c1; d <= Q.far + 2; d += 2) { const c = cE(d); st = Math.max(st, (l - c) / c1); l = c; } return st; };
+  const sNow = edge(VEG.fout), sOld = edge(.85);
+  ok(VEG.fout <= .6 && sNow < sOld * .6, lv + ': the far band fades out from ' + VEG.fout + ' of its reach: its cover falls at most ' + (sNow * 100).toFixed(1) + '% of the hand-over\'s every 2 m (from .85 it fell ' + (sOld * 100).toFixed(1) + '%, an edge seen from the air)');
   ok(kept(F, Q.far + 1, 0).k === 0 && kept(N, R + 1, 0).k === 0, lv + ': nothing drawn past each band\'s reach');
   ok(kept(F, x0 - 1, 0).k === 0, lv + ': no far tuft inside the near band, where its blades are whole');
   /* from the air: the near band gone at a helicopter's height, the far band still there, all gone high up */
@@ -127,11 +132,6 @@ console.log('-- the ground: the field\'s canopy, to the horizon and on every qua
   ok(C.tip.concat(C.ramp, [C.mix, C.k]).every(v => String(v).includes('.')), 'its numbers are floats in GLSL (an int in mix() does not compile on WebGL 1)');
 }
 
-console.log('-- the looks from the URL (?grama=) --');
-{
-  const L = VEG.looks, q = { grass: 60, far: 240, fgrid: 1.2 };
-  ok(L.a && L.b && L.c, 'three looks: a, b and c');
-  ok(L.b(q).far === 0 && L.b(q).grass > q.grass && L.c(q).far > q.far, 'b: no far band, the near one longer; c: the far band longer');
-  ok(/const g = VEG\.looks\[p\.get\('grama'\)\]; if \(g\) for \(const k in VEG\.Q\) if \(VEG\.Q\[k\]\.grass\)/.test(html), 'read from the URL, only on the levels that draw grass');
-}
+console.log('-- no test looks left in the game --');
+ok(!/VEG\.looks|get\('grama'\)/.test(html), 'the ?grama= looks used to choose the bands are gone (option A, the levels as they are, was chosen)');
 done();

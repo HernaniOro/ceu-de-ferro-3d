@@ -65828,7 +65828,8 @@ function buildWorld() {
    ground's sober tone (ENVL.sat and tone: the grass all of it, the trees treeSat of it), and the haze of the sky reads the eye.
    grass: the field in two bands round the eye (cf-grama; before, blades only within 60 m, a hard line there and none once the eye was
    27 m up): near, clumps of blades within grass m (Q.grass), each blade of 3 triangles instead of 5 from lod m on; far, tufts of fblades
-   wider blades on a grid of fgrid m out to far m (Q.far), the near band handing over to it from xf[0] to xf[1] of grass m. In each band
+   wider blades on a grid of fgrid m out to far m (Q.far), the near band handing over to it from xf[0] to xf[1] of grass m, and the far one
+   fading out from fout of far m (a long fade: from a helicopter a short one showed as an edge, the tufts darker than the ground). In each band
    every clump is kept or not by its own distance and rank (VGRASS), ever fewer toward the band's reach (thin, fthin: from that share of
    it, down to that share of the clumps) and those kept wider by as much (at most wide times, and grow more per m, so a far tuft stays a
    pixel or two): the field covers the ground as densely all the way out and nothing pops. The distance is made longer by the eye's
@@ -65845,8 +65846,7 @@ function buildWorld() {
    Q: the levels, one for each graphics quality the player picks in the hangar (gfxLevel(): 0 Baixa, 1 Média, 2 Alta, read when the
    world is built; mid where the page has no such choice); vegSet(level) fixes one. styles: the looks to choose from (dens: the grass,
    tall: its height, conifer: the share of conifers on a map without its own broadleaves, tip: the grass's tips, wind: its share of the
-   wind). URL: ?veg=off draws the old cones, ?vq= a level (low, mid, high), ?vs= a style, ?grama= a look of the grass's bands (looks:
-   a, the levels as they are; b, no far band and the near one longer; c, the far band longer and denser) */
+   wind). URL: ?veg=off draws the old cones, ?vq= a level (low, mid, high), ?vs= a style */
 const VEG = {
   on: true, q: 'mid', style: 'mista', trench: .35, road: .4,
   Q: {
@@ -65860,8 +65860,7 @@ const VEG = {
     folhosa: { conifer: .2, dens: 1.35, tall: 1.2, tip: 0x8fb848, wind: 1.1 }
   },
   cell: 128, move: 10, every: .3, nearMax: 3000, midMax: 9000, wind: .5, wood: .25, crop: 1.5, chunk: 24, make: 2, grid: .55, jump: 80, treeSat: .6,
-  looks: { a: () => ({}), b: q => ({ grass: Math.round(q.grass * 1.35), far: 0, fgrid: 0 }), c: q => ({ far: Math.round(q.far * 1.8), fgrid: +(q.fgrid * .85).toFixed(2) }) },
-  fchunk: 64, fmake: 2, hk: 1.6, thin: [.35, .2], fthin: [.3, .1], xf: [.6, .95], wide: 1.6, grow: 1 / 220, fblades: 6, fwarm: .5
+  fchunk: 64, fmake: 2, hk: 1.6, thin: [.35, .2], fthin: [.3, .1], xf: [.6, .95], wide: 1.6, grow: 1 / 220, fblades: 6, fwarm: .5, fout: .5
 };
 const VS = { built: null, atlas: null, imp: null, base: null, shade: null };
 /* the picture the cards are cut from: a spruce frond, a bunch of leaves, bark and dark foliage, drawn by hand on a canvas */
@@ -66098,7 +66097,6 @@ function vegBake(geos) {
   try {
     const p = new URLSearchParams(location.search), q = p.get('vq'), s = p.get('vs');
     if (p.get('veg') === 'off') VEG.on = false; if (VEG.Q[q]) { VEG.q = q; VEG.fixed = true; } if (VEG.styles[s]) VEG.style = s;
-    const g = VEG.looks[p.get('grama')]; if (g) for (const k in VEG.Q) if (VEG.Q[k].grass) Object.assign(VEG.Q[k], g(VEG.Q[k]));
   } catch (e) {}
 })();
 /* the level drawn: a fixed one, or the graphics quality's */
@@ -66330,7 +66328,7 @@ function vegGrassInit(V) {
   G.base = vegClump(6); G.lo = vegClump(6, 1); G.mat = vegGrassMat(G);
   G.tip = tip; G.dm = Q.dens * V.St.dens; G.tm = V.St.tall;
   if (Q.far) {
-    const F = (G.far = vegLayer({ R: Q.far, CS: VEG.fchunk, sp: Q.fgrid, thin: VEG.fthin, grow: VEG.grow, band: new THREE.Vector4(x0, x1, Q.far * .85, Q.far), salt: 7, far: true }));
+    const F = (G.far = vegLayer({ R: Q.far, CS: VEG.fchunk, sp: Q.fgrid, thin: VEG.fthin, grow: VEG.grow, band: new THREE.Vector4(x0, x1, Q.far * VEG.fout, Q.far), salt: 7, far: true }));
     F.base = vegClump(VEG.fblades, 2); F.mat = vegGrassMat(F);
   }
 }

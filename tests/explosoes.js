@@ -282,4 +282,61 @@ console.log('-- a weak card: the smoke and the puffs\' size --');
     ok(T.n === X.bCap[0] && T.n < n, 'on Baixa at most ' + X.bCap[0] + ' smoke puffs are drawn in a frame (' + T.n + ' of ' + n + ' asked)');
   }
 }
+/* xFrame as the page runs it, with its pools as plain arrays: the real particles, the real mushrooms, the real xPut; what the card is sent is ge.setDrawRange */
+const frame = (lv, o = {}) => {
+  const XFXsrc = html.slice(html.indexOf('const XFX = {'), html.indexOf('\n};\n', html.indexOf('const XFX = {')) + 3), scene = { fog: null }, S = { t: 0, sky: { L: 1 } }, nop = () => {};
+  const pool = n => ({ pos: new Float32Array(n * 3), pc: new Float32Array(n * 4), sz: new Float32Array(n), sd: new Float32Array(n), ag: new Float32Array(n), gh: new Float32Array(n), n: 0, max: n,
+    m: { geometry: { setDrawRange: () => {}, attributes: new Proxy({}, { get: () => ({ itemSize: 1, updateRange: {} }) }) } } });
+  const ctx = vm.createContext({ XOFF: new Set(), Math, console, scene, S, camera: { position: { x: 0, y: 0, z: 0 } }, sparks: {}, GFX: { lv }, xInit: nop, xBurn: nop, xFrame2: nop,
+    clamp: (v, a, b) => (v < a ? a : v > b ? b : v), sstep: (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); },
+    hash2: (i, j, s) => { const n = Math.sin(i * 127.1 + j * 311.7 + s * 74.7) * 43758.5453; return n - Math.floor(n); }, TAU: 2 * Math.PI });
+  vm.runInContext(XFXsrc + '\n' + line('const XSHL = ') + '\n' + line('const XST = ') + '\n' + line('const XATT = ') + '\n' + line('const XUT = ') + '\n' + line('const xMix = ') + '\n' +
+    fn('function xPut(') + fn('function xFrame() {') + '\n;globalThis.$ = s => eval(s);', ctx);
+  const X = ctx.$('XFX'), XST = ctx.$('XST'), N = o.N || 4000;
+  const A = pool(N + 64), B = pool(N + 400); B.cap = Math.min(B.max, X.bCap[lv]);
+  const P = new Float32Array(N * XST), M = [0, 1, 2, 3].map(() => ({ on: false }));
+  Object.assign(X, { on: 1, sc: scene, S, lv, p: P, N, A, B, M, K: [], L: [], H: [], t: 0, u: { fN: {}, fF: {}, fC: {}, amb: {} } });
+  /* a particle of kind k, alive, at rest in the air: x y z, its life t of L, sizes, kind, no gravity, no drag, no wind, its floor far under, seed sd */
+  const add = (i, k, sd = .3) => { const j = i * XST; P.fill(0, j, j + XST); P[j + 1] = 50; P[j + 6] = .1; P[j + 7] = 20; P[j + 8] = 2; P[j + 9] = 4; P[j + 10] = k; P[j + 14] = -1e4; P[j + 15] = sd; P[j + 16] = -1e4; };
+  return { $: ctx.$, X, S, A, B, P, M, add, step: () => { S.t += 1 / 60; ctx.$('xFrame')(); } };
+};
+
+console.log('-- a full sky on Baixa: the smoke net is the particles\', the big bomb\'s mushroom is always drawn --');
+{
+  /* the oracle: the pool B is sized N + 100 a mushroom so that its puffs always have room (xInit); a carpet of bombs fills the frame's net (bCap) with
+     particles first. Wrong: the mushroom's puffs dropped once the particles reach the net (it flickered and went) */
+  const R = frame(0), cap = R.X.bCap[0];
+  for (let i = 0; i < cap + 200; i++) R.add(i, 3);
+  R.step();
+  ok(R.B.n === cap, 'the particles alone stop at the net (' + R.B.n + ' of ' + (cap + 200) + ')');
+  Object.assign(R.M[0], { on: true, x: 0, y: 0, z: 0, r: 60, H: 130, H0: 130, Rc: 42, Rc0: 42, t: 2, L: 70, sd: 7 });
+  R.step();
+  ok(R.B.n > cap + 40, 'a live mushroom still puts its puffs over it (' + (R.B.n - cap) + ' drawn past the ' + cap + ')');
+  ok(R.B.n <= R.B.max, 'never past what the pool holds (' + R.B.n + ' of ' + R.B.max + ')');
+  R.M[0].on = false; R.step();
+  ok(R.B.n === cap, 'the next frame the particles have the same net again (' + R.B.n + ')');
+}
+
+console.log('-- the fire\'s particles are drawn as flames, the flash and the embers round --');
+{
+  /* the oracle: the fire shader draws a sprite as a flame when its seed passes 1.5 (float fl = step(1.5, vs)); a particle's own seed is 0..1.
+     Wrong: a fire particle sent with its plain seed (a round blob), or a flash or an ember sent as a flame */
+  const R = frame(1, { N: 3 });
+  R.add(0, 0, .4); R.add(1, 1, .4); R.add(2, 2, .4);
+  R.step();
+  const sd = [...R.A.sd.slice(0, R.A.n)];
+  ok(R.A.n === 3, 'the flash, the fire and the ember all go to the fire\'s pool (' + R.A.n + ')');
+  ok(sd.filter(v => v >= 1.5).length === 1 && sd[1] >= 1.5, 'the fire (kind 1) is drawn as a flame (seed ' + sd[1].toFixed(2) + ')');
+  ok(sd[0] < 1.5 && sd[2] < 1.5, 'the flash (kind 0) and the ember (kind 2) stay round (' + sd[0].toFixed(2) + ', ' + sd[2].toFixed(2) + ')');
+}
+
+console.log('-- ?xfx=sem-xfx: the old puffs and the old jolt --');
+{
+  /* the oracle: with the new bursts off nothing drains the tremor's queue (xFrame returns at once): the page must shake as before it, by S.shake.
+     Wrong: the jolt taken back by blastFx and S.shake hushed in the view, a burst that shakes nothing */
+  const xsh = off => { const c = vm.createContext({ XOFF: new Set(off), Math, S: null });
+    vm.runInContext(html.slice(html.indexOf('var XSH = {'), html.indexOf('\n', html.indexOf('  q: [], tr: 0', html.indexOf('var XSH = {'))) + 1) + '\n' + line("if (typeof XOFF !== 'undefined' && (XOFF.has('sem-tremor')") + '\n;globalThis.$ = s => eval(s);', c);
+    return c.$('XSH').on; };
+  ok(xsh([]) === 1 && xsh(['sem-xfx']) === 0 && xsh(['sem-tremor']) === 0, 'sem-xfx turns the new tremor off with the new bursts (on ' + xsh([]) + ', sem-xfx ' + xsh(['sem-xfx']) + ')');
+}
 done();

@@ -66,8 +66,6 @@ console.log('-- the light reaches what is drawn: the programs are kept by keys t
 console.log('-- the fire\'s sprites are flames --');
 {
   const xf = html.slice(html.indexOf('const XF = add =>'), html.indexOf('/* the scorch:'));
-  ok(/float fl = step\(1\.5, vs\);/.test(xf) && /clamp\(0\.25 - p\.y \* 2\.0/.test(xf), 'a sprite with its seed past 1.5 is drawn narrow at the top');
-  const fr = html.slice(html.indexOf('function xFrame() {'), html.indexOf('\n}\n', html.indexOf('function xFrame() {')));
-  ok(/else if \(k === 1\) \{[^\n]*, sd \+ 2(, [^)]*)?\); \}/.test(fr), 'the fire\'s particles (kind 1) are given it; the flash and the embers stay round');
+  ok(/float fl = step\(1\.5, vs\);/.test(xf) && /clamp\(0\.25 - p\.y \* 2\.0/.test(xf), 'a sprite with its seed past 1.5 is drawn narrow at the top');   // the fire\'s particles given it, the flash and the embers not: run in tests/explosoes.js
 }
 done();

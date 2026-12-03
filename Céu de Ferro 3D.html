@@ -74948,7 +74948,7 @@ function xFrame() {
     else if (k === 8) { const e = Math.min(1, v * 2.2); xPut(B, x, y, z, xMix(.24, .52, e), xMix(.19, .48, e), xMix(.13, .43, e), .8 * sstep(0, .06, v) * Math.pow(1 - v, 1.3), s0 + (s1 - s0) * Math.sqrt(v), sd, v, gh); }
     else xPut(B, x, y, z, xMix(.42, .62, v), xMix(.41, .62, v), xMix(.4, .6, v), .5 * sstep(0, .1, v) * (1 - v), s0 + (s1 - s0) * Math.sqrt(v), sd, v, gh);
   }
-  const q = F.q[F.lv];
+  const q = F.q[F.lv], bc = B.cap; B.cap = B.max;
   for (const m of F.M) {   // the mushroom: the cap rolls up as it rises and spreads, the stem of dust under it, the surge round its foot, all drifting with the wind
     if (!m.on) continue;
     const t = (m.t += dt); if (t >= m.L) { m.on = false; continue; }
@@ -74979,6 +74979,7 @@ function xFrame() {
       xPut(A, m.x + Math.cos(a) * R2 * hash2(i, 15, sd) + dx(1), m.y + py, m.z + Math.sin(a) * R2 * hash2(i, 15, sd) + dz(1), 1, .5, .15, heat * .8, rr * 1.6, hash2(i, 16, sd));
     }
   }
+  B.cap = bc;
   for (const m of F.K) {
     if (!m.visible) continue;
     const U = m.userData; U.t += dt;
@@ -75177,7 +75178,7 @@ function xFrame2(dt) {
    S.shake (a crash, a hit, the nuke) shakes the same way. The grass bows with the blast's gust (gust: the wind's strength over the vegetation) */
 var XSH = { on: 1, k: .55, r0: 35, p: .7, fall: 12, f0: 60, max: 1.4, tau: [.35, 1.6], hz: [12, 4.5], rot: [.032, .032, .02], mv: .22, inV: .45, kick: [.35, .02], gust: 3,
   q: [], tr: 0, f: 14, kv: null, kt: -9, g: 0, wB: 0, wSet: NaN, cT: -1 };
-if (typeof XOFF !== 'undefined' && XOFF.has('sem-tremor')) XSH.on = 0;   // the old jolt (S.shake) instead
+if (typeof XOFF !== 'undefined' && (XOFF.has('sem-tremor') || XOFF.has('sem-xfx'))) XSH.on = 0;   // the old jolt (S.shake) instead
 function xShakeAdd(x, y, z, r) {
   if (!XSH.on || !S || !S.ear) return;
   const d = Math.hypot(x - S.ear.x, y - S.ear.y, z - S.ear.z), a = Math.min(XSH.max, XSH.k * Math.pow(r / XSH.r0, XSH.p) * Math.exp(-d / (r * XSH.fall + XSH.f0)) * 1.8);

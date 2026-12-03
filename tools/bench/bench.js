@@ -26,7 +26,7 @@ const PORT = 9300 + Math.floor(Math.random() * 500);
 
 /* the page's side: one scene set up, settled and measured; everything it touches is the page's own globals */
 const PAGE = String.raw`
-window.__bench = async (scene, gfx, secs, warm, nodraw) => {
+window.__bench = async (sc, gfx, secs, warm, nodraw) => {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   for (let i = 0; i < 600 && !ready; i++) await sleep(100);
   if (!ready) return { err: 'page not ready' };
@@ -36,20 +36,20 @@ window.__bench = async (scene, gfx, secs, warm, nodraw) => {
   const far = (x, z) => { let d = 1e9; for (const w of S.T.towns) d = Math.min(d, Math.hypot(w.x - x, w.z - z)); for (const b of S.T.bases || []) d = Math.min(d, Math.hypot(b.x - x, b.z - z)); return d; };
   const put = (P, x, z, up) => { P.x = x; P.z = z; P.y = hgt(x, z) + (up || 0); if (P.vx !== undefined) { P.vx = P.vy = P.vz = 0; } };
   Math.random = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(12345);   // the same scene every run
-  if (scene === 'battle') {
+  if (sc === 'battle') {
     startWatch();
     for (let i = 0; i < 30 * 150; i++) step(1 / 30);   // two and a half minutes of battle first
     genOpen(false);
   } else {
-    const cls = scene === 'air' ? 'plane' : 'tank', id = sel.modern[cls];
+    const cls = sc === 'air' ? 'plane' : 'tank', id = sel.modern[cls];
     newState('modern', id, { cls, len: matchLen, sky: skyPre, wx: wxPre, N: 2 });
     for (let i = 0; i < 30 * 60; i++) step(1 / 30);   // a minute of battle around
     buildWorld(); playMode = 'play'; paused = false; overShown = false; hangar.hidden = true;
     const P = S.my;
-    if (scene === 'field') { const p = pick((x, z) => hgt(x, z) > (S.T.WL || 0) + 4 ? Math.min(far(x, z), 2500) : -1); put(P, p.x, p.z); }
-    if (scene === 'town') { const w = S.T.towns[0]; put(P, w.x + 12, w.z + 12); }
-    if (scene === 'air') { const p = pick((x, z) => Math.min(far(x, z), 1500)); put(P, p.x, p.z, 1500); }
-    if (P.f && scene !== 'air') { P.f.x = 1; P.f.y = 0; P.f.z = 0; }
+    if (sc === 'field') { const p = pick((x, z) => hgt(x, z) > (S.T.WL || 0) + 4 ? Math.min(far(x, z), 2500) : -1); put(P, p.x, p.z); }
+    if (sc === 'town') { const w = S.T.towns[0]; put(P, w.x + 12, w.z + 12); }
+    if (sc === 'air') { const p = pick((x, z) => Math.min(far(x, z), 1500)); put(P, p.x, p.z, 1500); }
+    if (P.f && sc !== 'air') { P.f.x = 1; P.f.y = 0; P.f.z = 0; }
   }
   if (nodraw) {   // the CPU side only: every draw call is dropped (the state, the uniforms and the buffers still go to the driver), so frames do not wait for a software GPU
     const gl = renderer.getContext(), nop = () => {};
@@ -113,7 +113,7 @@ window.__bench = async (scene, gfx, secs, warm, nodraw) => {
   const dts = rec.map(r => r.dt).sort((a, b) => a - b), tot = dts.reduce((a, b) => a + b, 0), worst = dts.slice(Math.floor(n * .99));
   const avg = k => rec.reduce((a, r) => a + r[k], 0) / n, p = (arr, q) => arr[Math.min(arr.length - 1, Math.floor(arr.length * q))];
   const js = rec.map(r => r.js).sort((a, b) => a - b);
-  return { scene, gfx, frames: n, fps: 1000 * n / tot, low1: 1000 / (worst.reduce((a, b) => a + b, 0) / worst.length), ft: tot / n, ftP99: p(dts, .99),
+  return { scene: sc, gfx, frames: n, fps: 1000 * n / tot, low1: 1000 / (worst.reduce((a, b) => a + b, 0) / worst.length), ft: tot / n, ftP99: p(dts, .99),
     js: avg('js'), jsP99: p(js, .99), step: avg('step'), steps: avg('ns'), perStep: rec.reduce((a, r) => a + r.step, 0) / Math.max(1, rec.reduce((a, r) => a + r.ns, 0)), sync: avg('sync'), render: avg('render'), hud: avg('hud'), calls: avg('calls'), tris: avg('tris'),
     units: S.units ? S.units.length : 0, men: S.men ? S.men.length : 0, geos: info.memory.geometries, texs: info.memory.textures, progs: (info.programs || []).length,
     heap: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : 0, gpu, gpuBy, sg,

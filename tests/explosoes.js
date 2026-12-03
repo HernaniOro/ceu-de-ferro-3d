@@ -128,11 +128,11 @@ console.log('-- what flies --');
 
   /* a burst's sparks, chunks and dust ring over land and over water */
   const ring = () => ({ userData: { t: 1, T: 1 }, position: { set(x, y, z) { this.y = y; } }, material: { uniforms: { c: { value: { setRGB(r, g, b) { this.rgb = [r, g, b]; } } } } } });
-  const blast = wet => {
+  const blast = (wet, lv = 1) => {
     const spk = [], deb = [], R = ring(), g = vm.createContext({ Math, camera: null, S: { T: { WL: 2 } }, xDir: () => [0, 1, 0], rand: (a, b) => (a + b) / 2, reduced: false,
       xSpk: () => spk.push(1), xDeb: () => deb.push(1),
-      XFX: { spk: [8, 14, 22, 30, 40], deb: [3, 7, 12, 18, 26], debS: [.12, .22, .38, .55, .75], trail: [0, 0, 2, 3, 4], up: [.6, .8, 1, 1.15, 1.3], gr: [0, .6, 1, 1.25, 1.5], grT: [0, .45, .6, .8, 1], R: [R] } });
-    vm.runInContext('const GR = 9.81;\n' + line('const XSTY = {') + '\n' + fn('function xBlast2(') + '\n;globalThis.$ = s => eval(s);', g);
+      XFX: { lv, spk: [8, 14, 22, 30, 40], deb: [3, 7, 12, 18, 26], debS: [.12, .22, .38, .55, .75], trail: [0, 0, 2, 3, 4], up: [.6, .8, 1, 1.15, 1.3], gr: [0, .6, 1, 1.25, 1.5], grT: [0, .45, .6, .8, 1], R: [R] } });
+    vm.runInContext('const GR = 9.81;\n' + line('const XSTY = {') + '\n' + line('const XSTB = ') + '\n' + line('const xSt = ') + '\n' + fn('function xBlast2(') + '\n;globalThis.$ = s => eval(s);', g);
     g.$('xBlast2')(0, wet ? 2 : 0, 0, 30, 2, 100, true, wet, 0, 1);
     return { spk: spk.length, deb: deb.length, R };
   };
@@ -142,5 +142,34 @@ console.log('-- what flies --');
   ok(lr > lb, 'on land the ring is earth, warmer than it is blue (' + (land.R.material.uniforms.c.value.rgb || []).join(' ') + ')');
   ok(Math.min(sr, sg, sb) > .8 && sb >= sr, 'on water it is white spray (' + (sea.R.material.uniforms.c.value.rgb || []).join(' ') + ')');
   ok(sea.deb === 0 && sea.R.position.y > 2, 'water throws no chunks, and its ring sits on the water');
+  /* Baixa is the quality a weak or integrated card starts on (GFX.lv 0): there Cinema must not add chunks or sparks over the plain counts
+     (XFX.deb and XFX.spk of the class, the counts before any look), since each one is drawn */
+  const weak = blast(false, 0);
+  ok(weak.deb <= 12 && weak.spk <= 22 && weak.deb < land.deb && weak.spk < land.spk, 'on Baixa a burst throws no more chunks and sparks than the plain counts (' + weak.deb + ' of 12, ' + weak.spk + ' of 22), fewer than on Média');
+}
+
+console.log('-- a weak card: the smoke and the puffs\' size --');
+{
+  /* a burst of class 1 high in the air (no mark, no mushroom, no shell, no fire left burning), xp counting the puffs of each kind */
+  const XFXsrc = html.slice(html.indexOf('const XFX = {'), html.indexOf('\n};\n', html.indexOf('const XFX = {')) + 3);
+  const burst = (lv, alive) => {
+    const kinds = {}, scene = {}, S = { T: { WL: -100 } }, nop = () => {};
+    const ctx = vm.createContext({ Math, console, scene, S, camera: { position: { x: 0, y: 200, z: 0 } }, sparks: {}, GFX: { lv }, hgt: () => 0, clamp: (v, a, b) => (v < a ? a : v > b ? b : v),
+      rand: (a, b) => (a + b) / 2, xDir: () => [0, 1, 0], xInit: nop, xMark: nop, xMush: nop, xBlast2: nop, xp: k => { kinds[k] = (kinds[k] || 0) + 1; }, GR: 9.81, TAU: 2 * Math.PI });
+    vm.runInContext(XFXsrc + '\n' + line('const XSTY = {') + '\n' + line('const XSTB = ') + '\n' + line('const xSt = ') + '\n' + line('const XSHL = ') + '\n' + line('const xCls = ') + '\n' + fn('function xBlast(') +
+      '\n;globalThis.$ = s => eval(s);', ctx);
+    Object.assign(ctx.$('XFX'), { sc: scene, S, lv, p: [1], A: { n: alive }, L: [], H: [], E: [] });
+    ctx.$('xBlast')(0, 200, 0, 20);
+    return { smoke: kinds[3] || 0, fire: kinds[1] || 0, X: ctx.$('XFX') };
+  };
+  const calm = burst(1, 0), busy = burst(1, 5000), top = burst(2, 5000), topCalm = burst(2, 0), low = burst(0, 0);
+  ok(calm.smoke > 1 && busy.smoke < calm.smoke && busy.smoke >= 1, 'on Média a burst in a sky already full of smoke throws less of it (' + busy.smoke + ' against ' + calm.smoke + '), never none');
+  ok(top.smoke === topCalm.smoke, 'on Alta the smoke is never held back (' + top.smoke + ')');
+  /* the plain counts of class 1 (XFX.smoke, XFX.fire, before any look) times Baixa's share q: what the weak card drew before Cinema */
+  const X = low.X, base = k => Math.round(X[k][1] * X.q[0]);
+  ok(low.smoke <= base('smoke') && low.fire <= base('fire'), 'on Baixa Cinema adds no smoke or fire over the plain counts (' + low.smoke + ' of ' + base('smoke') + ', ' + low.fire + ' of ' + base('fire') + ')');
+  const pm = X.pMax;
+  ok(pm[0] < pm[1] && pm[1] < pm[2] && pm[0] <= 256, 'a puff is drawn narrower on the lower qualities, at most 256 px on Baixa (' + pm.join(', ') + ')');
+  ok(X.atlas[0] <= 128, 'Baixa makes the smallest flipbook (' + X.atlas[0] + ' px)');
 }
 done();

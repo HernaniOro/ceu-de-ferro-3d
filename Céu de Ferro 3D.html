@@ -74785,6 +74785,12 @@ function xTex() {
   return (XFX.tex = new THREE.CanvasTexture(cv));
 }
 const XATT = ['position', 'pc', 'size', 'sd', 'ag', 'gh'];
+/* what the sprites' shaders (XV, XF) read past fog and light, for every pool of them (XFX's and the nuclear view's, NKV): the battle's clock
+   (uT, one for all), the flipbook (atlas), the widest puff (pMax, px) and the defines by quality and the ?xfx= switches. A pool without them
+   drew its smoke from no texture and its puffs at 0 px: the nuclear mushroom was gone (cf-explosoes 3) */
+const XUT = { value: 0 };
+const xSpr = (lv, pMax) => ({ uT: XUT, atlas: { value: xAtlas(XFX.atlas[lv]) }, pMax: { value: pMax },
+  def: Object.assign(lv === 0 ? { XB1: 1 } : {}, XOFF.has('sem-atlas') ? { XNOATL: 1 } : {}, XOFF.has('sem-suave') ? { XNOSOFT: 1 } : {}, XOFF.has('sem-giro') ? { XNOROT: 1 } : {}) });
 function xPts(n, add, u) {
   const ge = new THREE.BufferGeometry(), T = { pos: new Float32Array(n * 3), pc: new Float32Array(n * 4), sz: new Float32Array(n), sd: new Float32Array(n), ag: new Float32Array(n), gh: new Float32Array(n), n: 0, max: n };
   ge.setAttribute('position', new THREE.BufferAttribute(T.pos, 3)); ge.setAttribute('pc', new THREE.BufferAttribute(T.pc, 4));
@@ -74800,8 +74806,7 @@ function xInit() {
   if (XFX.g) kill(XFX.g);
   const lv = clamp(GFX.lv | 0, 0, 2), N = XFX.n[lv], nm = XFX.mush[lv], g = new THREE.Group();
   Object.assign(XFX, { g, lv, N, sc: scene, S, t: S.t, i: 0, p: new Float32Array(N * XST) });
-  const u = XFX.u = { fN: { value: 1e9 }, fF: { value: 2e9 }, fC: { value: new THREE.Color() }, amb: { value: 1 }, uT: { value: 0 }, atlas: { value: xAtlas(XFX.atlas[lv]) }, pMax: { value: XFX.pMax[lv] },
-    def: Object.assign(lv === 0 ? { XB1: 1 } : {}, XOFF.has('sem-atlas') ? { XNOATL: 1 } : {}, XOFF.has('sem-suave') ? { XNOSOFT: 1 } : {}, XOFF.has('sem-giro') ? { XNOROT: 1 } : {}) };
+  const u = XFX.u = Object.assign({ fN: { value: 1e9 }, fF: { value: 2e9 }, fC: { value: new THREE.Color() }, amb: { value: 1 } }, xSpr(lv, XFX.pMax[lv]));
   XFX.B = xPts(N + nm * 100, false, u); XFX.B.cap = Math.min(XFX.B.max, XFX.bCap[lv]); XFX.A = xPts(N + nm * 12, true, u); g.add(XFX.B.m, XFX.A.m);
   XFX.B.m.visible = !XOFF.has('sem-fumaca'); XFX.A.m.visible = !XOFF.has('sem-fogo');   // hidden: never drawn nor made
   XFX.M = []; for (let i = 0; i < nm; i++) XFX.M.push({ on: false, x: 0, y: 0, z: 0, r: 0, H: 0, H0: 0, Rc: 0, Rc0: 0, t: 0, L: 0, sd: 0 });
@@ -74921,7 +74926,7 @@ function xFrame() {
   const F = XFX, A = F.A, B = F.B, P = F.p, N = F.N, u = F.u, Wd = S.wx || {}, wx = Wd.wx || 0, wz = Wd.wz || 0;
   let dt = S.t - F.t; F.t = S.t; dt = dt > 0 ? Math.min(dt, .25) : 0;
   if (scene.fog) { u.fN.value = scene.fog.near; u.fF.value = scene.fog.far; u.fC.value.copy(scene.fog.color); } else { u.fN.value = 1e9; u.fF.value = 2e9; }
-  u.amb.value = .16 + .84 * clamp(S.sky ? S.sky.L : 1, 0, 1); u.uT.value = S.t;
+  u.amb.value = .16 + .84 * clamp(S.sky ? S.sky.L : 1, 0, 1); XUT.value = S.t;
   A.n = B.n = 0;
   for (let i = 0, j = 0; i < N; i++, j += XST) {
     const L = P[j + 7]; if (L <= 0) continue;
@@ -77933,7 +77938,7 @@ function nkPool() {
   if (typeof sparks === 'undefined' || !sparks || typeof xPts !== 'function') return false;
   if (NKV.g) kill(NKV.g);
   const g = new THREE.Group(), n = NKV.n, q = NKV.q[lv], nb = Math.ceil((n.cap + n.top + n.stem + n.collar + n.surge + n.wall + n.debris + n.fire * n.smoke) * q) * 2, na = Math.ceil((n.glow + n.sglow + n.fire * 2) * q) * 2 + 8;
-  const u = NKV.u = { fN: { value: 1e9 }, fF: { value: 2e9 }, fC: { value: new THREE.Color() }, amb: { value: 1 } };
+  const u = NKV.u = Object.assign({ fN: { value: 1e9 }, fF: { value: 2e9 }, fC: { value: new THREE.Color() }, amb: { value: 1 } }, xSpr(lv, 640));   // the cloud is km wide: its puffs as wide as they come
   Object.assign(NKV, { g, sc: scene, lv, B: xPts(nb, false, u), A: xPts(na, true, u) });
   g.add(NKV.B.m, NKV.A.m); scene.add(g);
   for (const b of NKV.list) b.m = null;   // the meshes are made again in this scene, from each burst's age

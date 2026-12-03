@@ -210,6 +210,37 @@ console.log('-- what the card is given for the chunks and sparks --');
   ok(F.D.dP.length === 120 * F.D.nV * 3 && F.D.nV === 60, 'the debris buffer holds every chunk of Média, ' + F.D.nV + ' corners each');
 }
 
+console.log('-- the nuclear mushroom: its own pool of sprites is given what their shaders read --');
+{
+  /* the nuclear view (NKV) draws its cloud with XFX's sprites in a pool of its own (nkPool). Its uniforms lacked what cf-explosoes added to
+     the shaders (the flipbook atlas, the clock uT, the widest puff pMax): three.js leaves a uniform it is not given at 0, so the smoke read no
+     texture and every puff was drawn at clamp(size, 1.5, 0) px: the owner saw a nuke without its mushroom. The uniforms the shaders declare
+     (their source is what reads them) must all be in each pool's material, pMax above 0 and the atlas a texture */
+  const mats = [];
+  const THREE = { BufferGeometry: class { constructor() { this.attributes = {}; } setAttribute(k, a) { this.attributes[k] = a; } }, BufferAttribute: class { constructor(a, n) { this.array = a; this.itemSize = n; } setUsage() { return this; } },
+    Points: class { constructor(g, m) { this.geometry = g; this.material = m; } }, ShaderMaterial: class { constructor(o) { Object.assign(this, o); mats.push(this); } }, Group: class { add() {} },
+    Color: class {}, Vector3: class {}, DataTexture: class { constructor() { this.isTexture = true; } }, LinearFilter: 1, LinearMipmapLinearFilter: 2, RGBAFormat: 3, DynamicDrawUsage: 4, AdditiveBlending: 5, NormalBlending: 6 };
+  const sparks = { material: { uniforms: { scale: { value: 500 }, sunW: { value: {} }, sunK: { value: 1 } } } };
+  const XFXsrc = html.slice(html.indexOf('const XFX = {'), html.indexOf('\n};\n', html.indexOf('const XFX = {')) + 3);
+  const ctx = vm.createContext({ Math, console, THREE, sparks, fx: {}, S: null, scene: { add() {} }, GFX: { lv: 1 }, kill: () => {}, Uint8Array, Float32Array, location: { search: '' }, URLSearchParams,
+    clamp: (v, a, b) => (v < a ? a : v > b ? b : v), sstep: (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); } });
+  const obj = k => { const a = html.indexOf(k); let d = 0, i = html.indexOf('{', a); for (; ; i++) { if (html[i] === '{') d++; else if (html[i] === '}' && --d === 0) break; } return html.slice(a, i + 1) + ';'; };
+  const nkv = obj('const NKV = {');
+  vm.runInContext(XFXsrc + '\n' + html.slice(html.indexOf('const XOFF = '), html.indexOf('\n', html.indexOf('const XOFF = '))) + '\n' + fn('function xAtlas(N) {') + '\n' + (line('const XUT = ') || '') + '\n' +
+    (html.indexOf('const xSpr = ') >= 0 ? html.slice(html.indexOf('const xSpr = '), html.indexOf('});\n', html.indexOf('const xSpr = ')) + 4) : '') + '\n' +
+    line('const XATT = ') + '\n' + line('const XV = ').replace(/;$/, '') + html.slice(html.indexOf('\n', html.indexOf('const XV = ')), html.indexOf('/* the fire', html.indexOf('const XV = '))) +
+    html.slice(html.indexOf('const XF = add =>'), html.indexOf('/* the flipbook', html.indexOf('const XF = add =>'))) + fn('function xPts(') + '\n' + nkv + '\n' + fn('function nkPool() {') +
+    '\n;globalThis.$ = s => eval(s);', ctx, { filename: 'nk.js' });
+  ok(ctx.$('nkPool')() === true && mats.length === 2, 'the nuclear view makes its two pools (smoke and fire)');
+  const decl = src => [...src.matchAll(/uniform\s+\w+\s+(\w+)\s*;/g)].map(m => m[1]).filter(k => !['modelViewMatrix', 'projectionMatrix', 'modelMatrix', 'viewMatrix', 'cameraPosition'].includes(k));
+  for (const m of mats) {
+    const need = [...new Set(decl(m.vertexShader).concat(decl(m.fragmentShader)))], miss = need.filter(k => !m.uniforms[k]);
+    ok(miss.length === 0, (m.blending === 5 ? 'the fire' : 'the smoke') + '\'s material has every uniform its shaders declare' + (miss.length ? ' (missing: ' + miss.join(', ') + ')' : ' (' + need.length + ')'));
+  }
+  const u = mats[0].uniforms;
+  ok(u.pMax && u.pMax.value > 64 && u.atlas && u.atlas.value && u.atlas.value.isTexture, 'its puffs may be drawn wide (pMax ' + (u.pMax && u.pMax.value) + ' px) and its smoke has the flipbook');
+}
+
 console.log('-- a weak card: the smoke and the puffs\' size --');
 {
   /* a burst of class 1 high in the air (no mark, no mushroom, no shell, no fire left burning), xp counting the puffs of each kind */

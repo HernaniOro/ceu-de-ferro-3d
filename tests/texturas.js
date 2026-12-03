@@ -21,7 +21,9 @@ console.log('-- the marks on the ground lie on what is walked on (deckY) --');
   vm.runInContext(src + '\n;globalThis.$ = s => eval(s);', ctx, { filename: 'deck.js' });
   const deckY = ctx.$('deckY');
   ok(Math.abs(deckY(100, 0) - 50.35) < 1e-9, 'on a road: its deck, ROADH over the ground (' + deckY(100, 0).toFixed(2) + ')');
-  ok(deckY(100, -8.6) > 50 && deckY(100, -8.6) < 50.35, 'on its shoulder: between the deck and the ground');
+  ok(Math.abs(deckY(100, 3.9) - 50.35) < 1e-9, 'the deck flat to half the width (4 m of 8), as roadRibbon lays it');
+  ok(Math.abs(deckY(100, -7.2) - (50.35 - .4 * 3.2 / 5.2)) < 1e-9 && deckY(100, -6) > 50 && deckY(100, -6) < 50.35, 'on its shoulder: down from the deck toward the sunk edge (7.2 m out: ' + (deckY(100, -7.2) - 50).toFixed(2) + ' over the ground, not .35)');
+  ok(deckY(100, 8.6) === 50, 'where the ribbon has sunk under the ground: the ground');
   ok(deckY(100, 30) === 50, 'in the grass beside it: the drawn ground');
   ok(Math.abs(deckY(503, 250) - 50.3) < 1e-9 && deckY(510, 250) === 50, 'on a town\'s street: .3 over the ground; past its edge, the ground');
   const sc = html.slice(html.indexOf('/* ---------- 3D scene'));
@@ -101,6 +103,7 @@ console.log('-- the look (LOOKV) and its tone curve --');
     ok(ctx.$('LOOKV.k') === want, (q || 'no ?visual=') + ': look ' + want);
   }
   ok(a > 0 && a < b, 'the look sits in the graphics block');
+  ok(/new THREE\.MeshBasicMaterial\(\{ map: WCAM\.rt\.texture, depthTest: false, depthWrite: false, toneMapped: false \}\)/.test(html), 'the gun camera\'s inset is not toned twice (r128 tones a scene drawn into a target too)');
   ok(/vec3 CustomToneMapping\( vec3 color \) \{\n\tvec3 l = pow\( max\( color, 0\.0 \), vec3\( 2\.2 \) \) \* toneMappingExposure;/.test(html), 'the tone curve replaces three.js\'s empty CustomToneMapping');
   /* the curve in JS: black stays black, it rises everywhere, white rolls off below 1, the midtones open */
   const tm = c => { let l = Math.pow(c, 2.2); l = Math.min(1, (l * (2.51 * l + .03)) / (l * (2.43 * l + .59) + .14)); return Math.pow(l, 1 / 2.2); };
@@ -114,32 +117,43 @@ console.log('-- a lost WebGL context: asked back; with the sun\'s shadow on, the
   /* bartolomeu (RTX 4060, Chrome 158, ANGLE Vulkan, NVIDIA 595.91): on Alta the GPU process dies on the first shadow pass, and a page of
      40 lines of three.js r128 with no code of the game dies the same; without the shadow the same Alta draws */
   const a = html.indexOf('/* ---------- graphics quality'), b = html.indexOf('/* the HUD: the hour, the light and the weather');
-  const mk = store => {
-    const built = [], tabs = [];
+  const mk = (store, shadowOn) => {
+    const built = [], tabs = [], baked = [];
     const ctx = vm.createContext({ console, localStorage: { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) },
       document: { querySelectorAll: () => [], querySelector: () => null, getElementById: () => null, createElement: () => { const e = { dataset: {}, setAttribute() {}, append() {}, addEventListener: (k, f) => tabs.push({ e, f }) }; return e; } },
       clamp: (v, lo, hi) => Math.min(hi, Math.max(lo, v)), rand: (lo, hi) => lo + Math.random() * (hi - lo),
-      sky3Init() {}, buildWorld: () => built.push(1), skyScene() {}, resize() {}, ready: true, playMode: 'play', startDemo() {}, S: {} });
+      sky3Init() {}, buildWorld: () => built.push(1), skyScene() {}, resize() {}, ready: true, playMode: 'play', startDemo() {}, S: {},
+      renderer: { shadowMap: { enabled: !!shadowOn } }, VS: { impRT: {}, impG: [] }, vegBakeDraw: () => baked.push(1) });
     vm.runInContext(html.slice(a, b) + '\n;globalThis.$ = s => eval(s);', ctx, { filename: 'gfx-lost.js' });
-    ctx.$('envApply = () => {}');   // buildWorld's look (envApply) needs the scene: here only that the world is built again
+    if (shadowOn) ctx.$('ENV.sh = { castShadow: true }; ENV.terrain = { receiveShadow: true }');
     const ev = {}; ctx.$('gfxLost')({ addEventListener: (k, f) => (ev[k] = f) });
-    return { ctx, ev, built, tabs };
+    return { ctx, ev, built, tabs, baked };
   };
   const store = new Map([['ceu-de-ferro-3d-graficos', 'alta']]);
-  let { ctx, ev, built } = mk(store);
+  let { ctx, ev, built, baked } = mk(store, true);
   let prevented = false; ev.webglcontextlost({ preventDefault: () => (prevented = true) }); ev.webglcontextlost({ preventDefault() {} });   // Chrome loses it twice
-  ok(prevented && ctx.$('GFX.lv') === 2 && ctx.$('GFXQ[2].shadow') === 0 && store.get('cf-gfx-sombra') === '0', 'lost on Alta with the sun\'s shadow: asked back (preventDefault), the shadow off at once and kept (if the context never comes back, the next visit starts without it)');
+  ok(prevented && store.get('cf-gfx-sombra') === '0' && ctx.$('GFX.lv') === 2, 'lost while the world draws the sun\'s shadow: asked back (preventDefault), the shadow\'s end kept at once (if the context never comes back, the next visit starts without it)');
+  ok(ctx.$('GFXQ[2].shadow') === 320 && ctx.$('ENV.sh') !== null, 'nothing of the world touched while the context is gone (the shadow\'s box keeps its radius: no NaN sun)');
   ev.webglcontextrestored();
-  ok(ctx.$('GFX.lv') === 2 && store.get('ceu-de-ferro-3d-graficos') === 'alta', 'given back: still Alta, only without the shadow');
-  ok(built.length === 1 && /Sombras do sol desligadas/.test(ctx.$('S.banner.text')), 'the world built again and the player told: "' + ctx.$('S.banner.text') + '"');
-  ev.webglcontextlost({ preventDefault() {} }); ev.webglcontextrestored();
-  ok(ctx.$('GFX.lv') === 1 && store.get('ceu-de-ferro-3d-graficos') === 'media' && /Gráficos reduzidos/.test(ctx.$('S.banner.text')), 'lost again without the shadow: one level down (Alta to Média), kept: "' + ctx.$('S.banner.text') + '"');
+  ok(ctx.$('GFX.lv') === 2 && ctx.$('GFXQ[2].shadow') === 0 && ctx.$('renderer.shadowMap.enabled') === false && ctx.$('ENV.sh') === null && ctx.$('ENV.terrain.receiveShadow') === false, 'given back: still Alta, the shadow let go where it stands (renderer, light, ground)');
+  ok(built.length === 0 && baked.length === 1, 'the world not built again (a live match keeps its meshes), the impostors drawn again into their target');
+  ok(/Sombras do sol desligadas/.test(ctx.$('S.banner.text')), 'the player told: "' + ctx.$('S.banner.text') + '"');
+  ev.webglcontextlost({ preventDefault() {} });
+  ok(ctx.$('GFX.lv') === 1 && store.get('ceu-de-ferro-3d-graficos') === 'media', 'lost again without the shadow: one level down (Alta to Média), kept at once');
+  ev.webglcontextrestored();
+  ok(built.length === 0 && baked.length === 2 && /Gráficos reduzidos/.test(ctx.$('S.banner.text')) && /próxima partida/.test(ctx.$('S.banner.sub')), 'given back: the next world takes it, the player told: "' + ctx.$('S.banner.sub') + '"');
   /* the next visit */
   store.set('ceu-de-ferro-3d-graficos', 'alta'); let t;
-  ({ ctx, tabs: t } = mk(store));
+  ({ ctx, tabs: t } = mk(store, false));
   ok(ctx.$('GFX.lv') === 2 && ctx.$('GFXQ[2].shadow') === 0 && ctx.$('GFX.noSh') === true, 'the next visit: Alta without the shadow from the first world');
   const alta = t.find(x => x.e.dataset.gfx === 'alta');
   ok(alta && (alta.f(), ctx.$('GFXQ[2].shadow') === 320 && !store.has('cf-gfx-sombra')), 'Alta picked again in the options: its shadow tried again');
+  /* a world picked Alta for the next one while this one draws Média, no shadow: a loss is not blamed on the shadow */
+  const st2 = new Map([['ceu-de-ferro-3d-graficos', 'alta']]); ({ ctx, ev } = mk(st2, false));
+  ev.webglcontextlost({ preventDefault() {} });
+  ok(!st2.has('cf-gfx-sombra') && st2.get('ceu-de-ferro-3d-graficos') === 'media', 'lost on a world without the shadow (Alta only picked for the next): the level drops, the shadow is not blamed');
+  const sh = cut('if (ENV.sh) {   // the shadow\'s box follows the camera', '\n    ENV.sh.target');
+  ok(sh && /r = ENV\.shR, st = r \* 2 \/ 2048/.test(sh), 'the shadow\'s box follows the eye by the radius its world was built with, not the level picked for the next');
   ok(/if \(typeof boot === 'function'\) boot = \(g => \(\) => \{ g\(\); if \(renderer\) gfxLost\(renderer\.domElement\); \}\)\(boot\);/.test(html), 'the page\'s canvas is watched from boot');
 }
 done();

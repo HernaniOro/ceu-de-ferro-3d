@@ -67586,19 +67586,23 @@ function citySync() {
    top drifting one way (lean), its outer walls peeling outward, so that it pancakes onto its footprint: the dust rolls out from its foot
    as the top lands (ring, by its height), a column rises over it, the ground shakes by its size (shake: [least, most], over rumble s) and
    it smoulders for linger s. Past far m from the eye nothing falls, only the dust. pl[lv]: pieces in the air at once, the oldest taken over;
-   budget[lv]: pieces made in a frame. mode: the look (the captain's pick, cf-predios): 0 dust, chunks and rubble only, 1 the building
+   budget[lv]: pieces made in a frame; tile: the atlas tile their faces show; big: how much bigger the dust grows. mode: the look (the captain's pick, cf-predios): 0 dust, chunks and rubble only, 1 the building
    falls in pieces, 2 that with finer pieces, more dust and longer smoke */
 const BFX = {
   on: 1, mode: 1,
   pl: [260, 760, 1400], rl: [700, 2200, 4200], budget: [70, 200, 380], np: [200, 450, 700], cut: [[1, 1], [2, 2], [3, 2], [3, 3]],
   far: 900, keep: 1.4, skirt: 2.5, brk: 7, sink: 5, bounce: .3, fric: .55, spin: 2.4, lean: .22, peel: 1.4, th: .35,
-  spall: [2, 5, 7], ring: [10, 20, 30], col: [5, 10, 16], linger: [20, 30, 60], shake: [.25, 1.2], rumble: 1.4,
+  spall: [2, 5, 7], ring: [14, 28, 40], col: [8, 15, 22], big: 1.5, linger: [20, 30, 60], shake: [.25, 1.2], rumble: 1.4, tile: [1, 0],
   modes: [{ frag: 0, cut: 0, dust: 1, chunks: 1.6 }, { frag: 1, cut: 0, dust: 1, chunks: 1 }, { frag: 1, cut: 1, dust: 1.7, chunks: 1.3 }]
 };
 try { const m = location.search.match(/[?&]bfx=(\d)/); if (m) BFX.mode = clamp(+m[1], 0, BFX.modes.length - 1); } catch (e) {}   // ?bfx=0|1|2: another look, to compare them
 let gBfx = null;
 function bfxInit() {
-  const lv = clamp(gfxLevel() | 0, 0, 2), PL = BFX.pl[lv], RL = BFX.rl[lv], geo = new THREE.BoxGeometry(1, 1, 1), m = mat(0xffffff, { shininess: 3 }), c = new THREE.Color(1, 1, 1);
+  const lv = clamp(gfxLevel() | 0, 0, 2), PL = BFX.pl[lv], RL = BFX.rl[lv], geo = new THREE.BoxGeometry(1, 1, 1), tex = cityTex(), m = mat(0xffffff, { shininess: 3, map: tex }), c = new THREE.Color(1, 1, 1);
+  {   // every face shows the city's chipped wall tile (BFX.tile of its atlas), tinted by the piece's own colour: a broken face, not a flat one
+    const uv = geo.attributes.uv, [tc, tr] = BFX.tile, p = 2 / CLOOK.tile;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (tc + p + uv.getX(i) * (1 - 2 * p)) / 8, 1 - (tr + 1 - p - uv.getY(i) * (1 - 2 * p)) / 8);
+  }
   const P = new THREE.InstancedMesh(geo, m, PL), R = new THREE.InstancedMesh(geo, m, RL), Z = new THREE.Matrix4().makeScale(0, 0, 0);
   for (const [me, n] of [[P, PL], [R, RL]]) { for (let i = 0; i < n; i++) { me.setMatrixAt(i, Z); me.setColorAt(i, c); } me.frustumCulled = false; me.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(me); }
   const ps = []; for (let i = 0; i < PL; i++) ps.push({ on: 0, i, o: null, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, q: new THREE.Quaternion(), qt: new THREE.Quaternion(), w: new THREE.Vector3(), sx: 1, sy: 1, sz: 1, c: new THREE.Color(), t: 0, d: 0, st: 0, k: 0, nb: 0, born: 0 });
@@ -67717,11 +67721,11 @@ function bfxDust(o, x, y, z, r, H, tf, d, vol) {
   if (d < 6000 && (gBfx.nd++ < 8 || d < 400)) {   // a burst that takes a whole town at once (a nuke): the dust of the nearest eight and of what is close
     for (let k = 0; k < nR; k++) {   // the ring, born as the top lands, rolling out and slowing (drag), growing, low on the ground
       const a = (k + Math.random() * .6) / nR * TAU, v = (5 + H * .45) * rand(.7, 1.2), x0 = x + Math.cos(a) * r * .8, z0 = z + Math.sin(a) * r * .8;
-      bxp(Math.random() < .55 ? 4 : 7, x0, Math.max(g, y) + rand(.8, 2), z0, Math.cos(a) * v, rand(.2, 1.2), Math.sin(a) * v, rand(6, 10) * (1 + H / 50), 3 + r * .2, (7 + H * .45 + r * .3) * rand(.8, 1.2), -.2, .9, .7, -tf * rand(.75, 1.05));
+      bxp(Math.random() < .55 ? 4 : 7, x0, Math.max(g, y) + rand(.8, 2), z0, Math.cos(a) * v, rand(.2, 1.2), Math.sin(a) * v, rand(6, 10) * (1 + H / 50), 3 + r * .2, (7 + H * .45 + r * .3) * rand(.8, 1.2) * BFX.big, -.2, .9, .7, -tf * rand(.75, 1.05));
     }
     for (let k = 0; k < nC; k++) {   // the column: from the whole footprint, rising and spreading
       const a = rand(0, TAU), rr = r * Math.sqrt(Math.random()) * .8;
-      bxp(Math.random() < .6 ? 7 : 4, x + Math.cos(a) * rr, y + rand(1, H * .6 + 1), z + Math.sin(a) * rr, rand(-1, 1), rand(2, 5) * (1 + H / 30), rand(-1, 1), rand(7, 13) * (1 + H / 60), 3 + H * .12, (8 + H * .5 + r * .3) * rand(.8, 1.2), -.5, .7, 1, -rand(0, tf));
+      bxp(Math.random() < .6 ? 7 : 4, x + Math.cos(a) * rr, y + rand(1, H * .6 + 1), z + Math.sin(a) * rr, rand(-1, 1), rand(2, 5) * (1 + H / 30), rand(-1, 1), rand(7, 13) * (1 + H / 60), 3 + H * .12, (8 + H * .5 + r * .3) * rand(.8, 1.2) * BFX.big, -.5, .7, 1, -rand(0, tf));
     }
     for (let k = 0; k < 6 * M.dust; k++) { const a = rand(0, TAU); bxp(4, x + Math.cos(a) * r, y + 1, z + Math.sin(a) * r, Math.cos(a) * 4, .5, Math.sin(a) * 4, rand(2, 3.5), 2, 6 + r * .2, 0, 1.5, .5); }   // the first puff as its foot gives
   }

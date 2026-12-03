@@ -113,4 +113,42 @@ console.log('-- the city sheet outlives the video card dying --');
   cv.on.contextrestored();
   ok(JSON.stringify(cv.log) === first && t.version > v, 'given back blank, it is painted again stroke for stroke and sent to the card again');
 }
+console.log('-- the drawing given back in the middle of a match: the city made again --');
+{
+  /* a scene that keeps its children, meshes that say when they are let go, and a city that cityScene makes: what the context given back
+     leaves is the new city, the street that was dressed, a sheet painted again and the maps drawn again */
+  const C4 = { console, Math, Set };
+  vm.createContext(C4);
+  vm.runInContext(`
+    const log = [];
+    const mesh = (name, road) => ({ name, isMesh: true, parent: null, userData: road ? { road: -1 } : {}, geometry: { dispose() { log.push('geo ' + name); } }, material: { dispose() { log.push('mat ' + name); } } });
+    const scene = { children: [], add(...m) { for (const o of m) { o.parent = scene; this.children.push(o); } }, remove(o) { this.children = this.children.filter(c => c !== o); o.parent = null; }, traverse(f) { [...this.children].forEach(f); } };
+    let n = 0, gCity = null, gBfx = null, mapCv = 'old map', mapBig = 'old big', made = 0, painted = 0;
+    const GV = { img: 'old general' }, S = { T: { houses: [1] } }, renderer = { domElement: { on: {}, addEventListener(e, f) { this.on[e] = f; } } };
+    const mapImg = w => 'map ' + w;
+    let cityTexC = { image: 'sheet', version: 1, set needsUpdate(v) { this.version++; } };
+    const cityTex = cv => { if (cv) painted++; return cityTexC; };
+    function cityScene() {
+      made++; const k = ++n, sh = mesh('shell' + k), ins = mesh('inside' + k), st = mesh('street' + k, true);
+      scene.add(sh, ins, st); const P = mesh('fall' + k), R = mesh('rubble' + k); P.material = R.material = { dispose() { log.push('mat pieces' + k); } }; scene.add(P, R);
+      gCity = { list: [[{ mesh: sh }, { mesh: ins }]], mat: { dispose() { log.push('mat city' + k); } } }; gBfx = { P, R };
+    }
+    let boot = () => log.push('booted');
+  ` + html.slice(html.indexOf('function cityRestore() {'), html.indexOf("/* a particle of the bursts' pool (XFX)")) + `
+    globalThis.T = { log, scene, get gCity() { return gCity; }, get made() { return made; }, get painted() { return painted; }, get maps() { return [mapCv, mapBig, GV.img]; }, sheet: () => cityTexC.version, cityRestore, boot: () => boot(), renderer };
+  `, C4);
+  const X = C4.T;
+  ok(X.cityRestore() === false && X.made === 0, 'no city yet (the hangar before its first world): nothing made');
+  X.boot();
+  X.log.length = 0;
+  vm.runInContext('cityScene();', C4);
+  const before = X.scene.children.map(o => o.name).join(','), v = X.sheet();
+  ok(typeof X.renderer.domElement.on.webglcontextrestored === 'function', 'once booted, the page listens for its drawing given back');
+  X.renderer.domElement.on.webglcontextrestored();
+  const now = X.scene.children.map(o => o.name).sort().join(',');
+  ok(X.made === 2 && now === 'fall2,inside2,rubble2,shell2,street1', 'given back: the city made again, and the street that was dressed kept (' + before + ' -> ' + now + ')');
+  ok(['geo shell1', 'geo inside1', 'geo fall1', 'geo rubble1', 'mat pieces1', 'mat city1', 'geo street2', 'mat street2'].every(s => X.log.includes(s)) && !X.log.includes('geo street1'), 'what was made before is let go, the old street\'s geometry kept (' + X.log.join(', ') + ')');
+  ok(X.painted === 1 && X.sheet() > v, 'the sheet is painted again and sent to the card again');
+  ok(X.maps[0] === 'map 220' && X.maps[1] === null && X.maps[2] === null, 'the minimap drawn again, the big map and the general\'s left to be drawn when next shown');
+}
 done();

@@ -65417,7 +65417,7 @@ function mapImg(w, relief) {
   const T = S.T, P = PAL[S.era], N1 = T.N + 1, h = Math.round(w * 2 * S.HW / S.W), c = new THREE.Color(), cvs = document.createElement('canvas'), up = new Int16Array(w), nc = relief ? new Float32Array(N1 * N1 * 3) : null;
   const node = (k, x, z) => { if (T.h[k] <= T.WL) c.setHex(P.water); else { groundColor(k, x, z, c); c.multiplyScalar(.82 + clamp((T.h[k] - 60) / 900, 0, .3)); } };
   cvs.width = w; cvs.height = h;
-  const g = cvs.getContext('2d'), im = g.createImageData(w, h);
+  const g = cvs.getContext('2d', { willReadFrequently: true }), im = g.createImageData(w, h);   // in the processor's memory: a map Chrome kept on the video card came back blank when the card's process died (cf-predios)
   if (relief) for (let k = 0; k < N1 * N1; k++) { node(k, T.x0 + (k % N1) * T.cx, T.z0 + ((k / N1) | 0) * T.cz); nc.set([c.r, c.g, c.b], k * 3); }
   for (let py = 0; py < h; py++) for (let px = 0, left = 0; px < w; px++) {
     const x = px / (w - 1) * S.W, z = -S.HW + py / (h - 1) * 2 * S.HW, gx = (x - T.x0) / T.cx, gz = (z - T.z0) / T.cz;
@@ -67615,6 +67615,29 @@ function bfxInit() {
   const ps = []; for (let i = 0; i < PL; i++) ps.push({ on: 0, i, o: null, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, q: new THREE.Quaternion(), qt: new THREE.Quaternion(), w: new THREE.Vector3(), sx: 1, sy: 1, sz: 1, c: new THREE.Color(), t: 0, d: 0, st: 0, k: 0, nb: 0, born: 0 });
   gBfx = { lv, P, R, Z, ps, pi: 0, ri: 0, rn: RL, ro: new Array(RL).fill(null), rd: new Float32Array(RL * 11), own: new Map(), t: S.t, made: 0, dusts: 0, nd: 0, np: 0, bt: -1e9, falls: [], M: new THREE.Matrix4(), v: new THREE.Vector3(), s: new THREE.Vector3(), q: new THREE.Quaternion(), u: new THREE.Vector3(), Y: new THREE.Vector3(0, 1, 0), dirty: 0, rdirty: 0 };
 }
+/* the video card's drawing lost and given back in the middle of a match (webglcontextrestored): the city's meshes made again from the walls'
+   states, as the next world would make them, and the maps' pictures drawn again (cf-predios: on a card that lost its drawing with the sun's
+   shadow off, the buildings and the minimap's ground stayed away for the rest of the match; leaving and joining again brought them back).
+   The streets stay (their look is the scene's, envApply); the pieces in the air go, the rubble the simulation keeps (CITY.rub) is drawn by
+   the new meshes; the sheet is painted again in case its canvas came back blank. True when there was a city to make again */
+function cityRestore() {
+  mapAgain();
+  if (!gCity || !scene || !S || !S.T || !S.T.houses) return false;
+  const old = new Set(), streets = new Set();
+  for (const ch of gCity.list) for (const M of ch) if (M.mesh) old.add(M.mesh);
+  if (gBfx) old.add(gBfx.P).add(gBfx.R);
+  scene.traverse(o => { if (o.isMesh && o.userData.road === -1) streets.add(o); });
+  for (const o of old) { if (o.parent) o.parent.remove(o); if (o.geometry) o.geometry.dispose(); }
+  if (gBfx) gBfx.P.material.dispose();
+  gCity.mat.dispose();
+  if (cityTexC && cityTexC.image) { cityTex(cityTexC.image); cityTexC.needsUpdate = true; }
+  cityScene();
+  scene.traverse(o => { if (o.isMesh && o.userData.road === -1 && !streets.has(o)) { o.parent.remove(o); o.geometry.dispose(); o.material.dispose(); } });   // the street cityScene made: the old one, dressed, stays
+  return true;
+}
+/* the maps' pictures (the minimap, the big map, the general's), drawn again from the terrain by whoever shows them next */
+function mapAgain() { if (S && S.T) { mapCv = mapImg(220); mapBig = null; } if (typeof GV === 'object' && GV) GV.img = null; }
+if (typeof boot === 'function') boot = (g => () => { g(); if (renderer && renderer.domElement && renderer.domElement.addEventListener) renderer.domElement.addEventListener('webglcontextrestored', () => { try { cityRestore(); } catch (e) { console.warn('cityRestore', e); } }); })(boot);
 /* a particle of the bursts' pool (XFX), when this scene has it: the dust is drawn and lit as the bursts' is; np[lv] a frame at most, so that
    a town coming down at once does not take the whole pool from the bursts */
 const bxp = (k, x, y, z, vx, vy, vz, L, s0, s1, g, dr, w, t0) => { if (XFX.on && XFX.p && XFX.S === S && XFX.sc === scene && !(gBfx && gBfx.np++ > BFX.np[gBfx.lv])) xp(k, x, y, z, vx, vy, vz, L, s0, s1, g, dr, w, t0); };

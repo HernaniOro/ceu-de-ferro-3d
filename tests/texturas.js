@@ -75,6 +75,15 @@ console.log('-- depth: the road classes where they cross, and the marks on them 
   const RN = H.load({ mapv: 1, seed: 5 }).$('RN'), off = RN.off, dec = RN.dec;
   ok(off.length === 4 && off.every((o, i) => !i || off[i - 1] <= o - 1), 'each road class a whole depth step over the next where they cross: ' + off.join(', '));
   ok(typeof dec === 'number' && off.every(o => dec < o), 'the marks laid on a deck (contact shadows, scorches, craters, the trees\' shade) pulled harder than every road (' + dec + ' over ' + Math.min(...off) + '): at a grazing look the road\'s offset is worth metres, the marks\' lift only centimetres');
+  /* a decal built as the page builds it (nkScorch, the strategic strike's scorch), on a stub THREE that keeps the material's options */
+  const mats = [], P3 = n => ({ count: n, getX: () => 0, getZ: () => 0, setY() {} });
+  const tc = vm.createContext({ Math, RN, NKV: { tex: {} }, S: { T: { WL: 0 } }, hgt: () => 10, THREE: {
+    PlaneGeometry: class { constructor() { this.attributes = { position: P3(4) }; } rotateX() {} },
+    MeshBasicMaterial: class { constructor(o) { Object.assign(this, o); mats.push(this); } },
+    Mesh: class { constructor(g, m) { this.material = m; this.position = { set() {} }; } } } });
+  vm.runInContext(cut('function nkScorch(x, z, R) {', '\n}\n') + '\n}\n;globalThis.f = nkScorch;', tc, { filename: 'scorch.js' });
+  const sm = tc.f(0, 0, 50).material;
+  ok(sm.polygonOffset === true && sm.polygonOffsetFactor <= Math.min(...off) - 1 && sm.polygonOffsetUnits <= Math.min(...off) - 1, 'and a scorch built by the page takes it (offset ' + sm.polygonOffsetFactor + ', the main road ' + Math.min(...off) + ')');
 }
 
 console.log('-- the look (option C): the richer ground not on Baixa, the tone curve --');

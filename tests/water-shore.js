@@ -16,23 +16,19 @@ const WF = html.slice(wa + 'const ENV_WATER_F = `'.length, wb);
 
 console.log('-- the page draws with three.js r128 and the ground of fanMesh --');
 ok(/three\.js\/r128\/three\.min\.js/.test(html), 'three.js r128 from the CDN');
-ok(/function fanMesh\(T\)/.test(html), 'the ground is fanMesh: the nodes, then the middles, four triangles a cell');
 
-/* fanMesh's ground: vertex k = ix + (N + 1) iz at (x0 + ix cx, z0 + iz cz), then the N^2 middles (the mean of a cell's corners); per cell
-   four faces around the middle m: (a, m, d), (d, m, c), (c, m, b), (b, m, a), a = (ix, iz), b = (ix, iz + 1), c = (ix + 1, iz + 1), d = (ix + 1, iz) */
+/* the ground the page draws: its own fanMesh run here on the grid, its positions and its four triangles a cell (in cell order) taken as
+   they come; the nodes' heights read live from y (a bridge's fall sinks them), the middles' as fanMesh laid them */
+const fm = html.indexOf('function fanMesh(T) {'), FAN = fm < 0 ? null : (() => { const c = vm.createContext({ Float32Array, Uint32Array }); vm.runInContext(html.slice(fm, html.indexOf('\n}\n', fm) + 3) + '\n;globalThis.f = fanMesh;', c, { filename: 'fan.js' }); return c.f; })();
+ok(!!FAN, 'the page\'s fanMesh runs here');
 function grid(N, seed) {
   let s = seed; const rnd = () => ((s = (s * 1103515245 + 12345) >>> 0) / 4294967296);
   const G = { N, x0: -1000, z0: -700, cx: 90, cz: 85, WL: 52, y: new Float32Array((N + 1) * (N + 1)) };
   for (let k = 0; k < G.y.length; k++) G.y[k] = G.WL + (rnd() - .55) * 14;
-  const NN = (N + 1) * (N + 1);
-  G.mid = k => { const q = k - NN, a = Math.floor(q / N) * (N + 1) + q % N; return (G.y[a] + G.y[a + 1] + G.y[a + N + 1] + G.y[a + N + 2]) / 4; };
-  G.count = NN + N * N; G.Y = k => (k < NN ? G.y[k] : G.mid(k));
-  G.tris = [];
-  for (let iz = 0; iz < N; iz++) for (let ix = 0; ix < N; ix++) {
-    const a = ix + (N + 1) * iz, b = ix + (N + 1) * (iz + 1), c = ix + 1 + (N + 1) * (iz + 1), d = ix + 1 + (N + 1) * iz, m = NN + iz * N + ix;
-    G.tris.push([a, m, d], [d, m, c], [c, m, b], [b, m, a]);
-  }
-  G.at = k => (k < NN ? [G.x0 + (k % (N + 1)) * G.cx, G.z0 + Math.floor(k / (N + 1)) * G.cz] : [G.x0 + ((k - NN) % N + .5) * G.cx, G.z0 + (Math.floor((k - NN) / N) + .5) * G.cz]);
+  const M = FAN({ N, x0: G.x0, z0: G.z0, cx: G.cx, cz: G.cz, h: G.y }), NN = M.NN;
+  G.count = M.pos.length / 3; G.Y = k => (k < NN ? G.y[k] : M.pos[k * 3 + 1]);
+  G.tris = []; for (let t = 0; t < M.idx.length; t += 3) G.tris.push([M.idx[t], M.idx[t + 1], M.idx[t + 2]]);
+  G.at = k => [M.pos[k * 3], M.pos[k * 3 + 2]];
   /* the drawn ground at (x, z): the face over it, by its barycentric weights */
   G.mesh = (x, z) => {
     const ix = Math.min(N - 1, Math.floor((x - G.x0) / G.cx)), iz = Math.min(N - 1, Math.floor((z - G.z0) / G.cz));

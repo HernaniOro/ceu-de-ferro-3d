@@ -95,7 +95,7 @@ console.log('-- anisotropy follows the level --');
 console.log('-- the look (LOOKV) and its tone curve --');
 {
   const a = html.indexOf('/* the look over every level (cf-texturas)'), b = html.indexOf('const ENVL = {');
-  for (const [q, want] of [['', 0], ['?visual=1', 1], ['?visual=2', 2], ['?visual=7', 2]]) {
+  for (const [q, want] of [['', 2], ['?visual=0', 0], ['?visual=1', 1], ['?visual=2', 2], ['?visual=7', 2]]) {   // no ?visual=: the chosen look, C (2)
     const ctx = vm.createContext({ clamp: (v, lo, hi) => Math.min(hi, Math.max(lo, v)), location: { search: q }, localStorage: { getItem: () => null } });
     vm.runInContext(html.slice(a, html.indexOf('\n', html.indexOf('try { const m = typeof location', a))) + '\n;globalThis.$ = s => eval(s);', ctx, { filename: 'look.js' });
     ok(ctx.$('LOOKV.k') === want, (q || 'no ?visual=') + ': look ' + want);

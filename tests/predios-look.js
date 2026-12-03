@@ -30,7 +30,7 @@ console.log('-- citySync: what changed, from what the view last drew --');
 {
   const calls = [], C2 = H.load({ seed: 3 }), S2 = C2.sandbox('ww2'), T2 = S2.T, [o] = T2.houses.filter(o => o.B.t === 'row' && o.B.nl >= 2);
   vm.runInContext('let gCity = null, camera = { position: { x: 0, y: 0, z: 0 } }; const CLOOK = { lod: 650 }; const cityRedo = () => {}, cityFlush = () => {}, bfxFrame = () => {};\n' +
-    'const bfxEl = (o, g, was, now) => globalThis.$calls.push(["el", o.id, g, was, now]), bfxDown = (o, up) => globalThis.$calls.push(["down", o.id, up.length / 2]);\n' + fn('function citySync() {'), C2);
+    'const bfxEl = (o, g, was, now) => globalThis.$calls.push(["el", o.id, g, was, now]), bfxDown = (o, up) => globalThis.$calls.push(["down", o.id, up.length / 2, up.filter((e, i) => !(i & 1))]);\n' + fn('function citySync() {'), C2);
   C2.$calls = calls;
   vm.runInContext('gCity = { list: [], seen: S.cblog.length, st: S.cbs.slice() };', C2);
   const sync = C2.$('citySync'), B = o.B, bS = C2.$('bSet'), bD = C2.$('bldDown');
@@ -38,8 +38,9 @@ console.log('-- citySync: what changed, from what the view last drew --');
   ok(calls.length === 1 && calls[0][0] === 'el' && calls[0][3] === 0 && calls[0][4] === 1, 'a wall cracked: told once, from whole to cracked (' + JSON.stringify(calls) + ')');
   calls.length = 0; bS(o, 0, 3, null); bS(o, 2, 1, null, true); sync();
   ok(calls.length === 1 && calls[0][3] === 1 && calls[0][4] === 3, 'then gone: from cracked; a wall a late client is given changes with nothing told');
-  calls.length = 0; const standing = [...Array(B.oR).keys()].filter(e => B.kd[e] && S2.cbs[B.off + e] < 3).length; bD(o); sync();
-  ok(calls.length === 1 && calls[0][0] === 'down' && calls[0][2] === standing, 'the building comes down: told once, with every element that still stood (' + calls[0][2] + ' of ' + standing + ')');
+  calls.length = 0; bD(o); sync();
+  const up = calls.length === 1 && calls[0][0] === 'down' ? calls[0][3] : [];
+  ok(calls.length === 1 && calls[0][0] === 'down' && !up.includes(0) && up.includes(2), 'the building comes down: told once, without the wall already gone, with the one a late client was given cracked (' + JSON.stringify(up.slice(0, 6)) + ')');
   const [p] = T2.houses.filter(q => q !== o && q.B.t === 'house'); calls.length = 0; bD(p, true); sync();
   ok(!calls.length && C2.$('gCity').st[p.B.off] === 3, 'one a late client is given comes down with nothing told, and the view keeps its state');
 }
@@ -87,6 +88,15 @@ console.log('-- a building that comes down: fewer pieces on Baixa, one boom howe
   ok(C.$booms.length === 2, 'but none for one a nuke\'s shock front has just brought down: the burst\'s rumble is the sound (' + C.$booms.length + ')');
   S.t += 60; bfxDust(null, big.x + 40, big.y, big.z, 6, 12, 0, 10, 1000); S.t += .05; frame(); S.nukes = null;
   ok(C.$booms.length === 3, 'one that falls there a minute after the burst is heard again (' + C.$booms.length + ')');
+  vm.runInContext(fn('function bfxObj('), C);
+  const bfxObj = $('bfxObj'), hg = T.objs.find(o => o.K && o.K.ruin && !o.B && !o.sb && !o.es && S.os[o.id] < 2), cp = $('camera').position;
+  cp.x = hg.x + 30; cp.z = hg.z;
+  const G2 = C.$bfx(2); G2.dn = new WeakSet(); S.cbq.clear();
+  setObj(hg, 1); setObj(hg, 2); const f0 = G2.falls.length, m0 = G2.made;
+  bfxObj(hg); const m1 = G2.made; bfxObj(hg);
+  ok(G2.falls.length === f0 + 1 && m1 > m0 && G2.made === m1, 'a ' + hg.k + ' hit twice before the view looks (two entries, both at stage 2): it comes down once (' + (G2.falls.length - f0) + ' falls, ' + (m1 - m0) + ' then ' + (G2.made - m1) + ' pieces)');
+  setObj(hg, 0); bfxObj(hg); setObj(hg, 2); bfxObj(hg);
+  ok(G2.falls.length === f0 + 2, 'repaired and brought down again: it comes down again (' + (G2.falls.length - f0) + ' falls)');
 }
 console.log('-- the city sheet outlives the video card dying --');
 {
@@ -134,7 +144,7 @@ console.log('-- the drawing given back in the middle of a match: the city made a
       gCity = { list: [[{ mesh: sh }, { mesh: ins }]], mat: { dispose() { log.push('mat city' + k); } } }; gBfx = { P, R };
     }
     let boot = () => log.push('booted');
-  ` + html.slice(html.indexOf('function cityRestore() {'), html.indexOf("/* a particle of the bursts' pool (XFX)")) + `
+  ` + html.slice(html.indexOf('function buildMap() {'), html.indexOf('\n', html.indexOf('function buildMap() {')) + 1) + html.slice(html.indexOf('function cityRestore() {'), html.indexOf("/* a particle of the bursts' pool (XFX)")) + `
     globalThis.T = { log, scene, get gCity() { return gCity; }, get made() { return made; }, get painted() { return painted; }, get maps() { return [mapCv, mapBig, GV.img]; }, sheet: () => cityTexC.version, cityRestore, boot: () => boot(), renderer };
   `, C4);
   const X = C4.T;

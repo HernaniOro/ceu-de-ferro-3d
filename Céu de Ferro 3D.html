@@ -75034,8 +75034,10 @@ function xInit2(g, lv) {
   const geo = new THREE.IcosahedronGeometry(1, 0), pa = geo.attributes.position;
   for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), k = .7 + .6 * hash2(Math.round(x * 50), Math.round(y * 50) + Math.round(z * 50) * 7, 3); pa.setXYZ(i, x * k * 1.25, y * k * .75, z * k); }
   geo.computeVertexNormals();
-  /* the chunks in one plain buffer the CPU fills each frame (nV corners a chunk): an InstancedMesh with instanceColor took the WebGL of a
-     card down on ANGLE's OpenGL (Linux, NVIDIA; cf-explosoes 3) */
+  /* the chunks in one plain buffer the CPU fills each frame (nV corners a chunk). They were an InstancedMesh whose count was set to 0
+     before its first setColorAt, and three sizes instanceColor by count then: a buffer of 0 floats for every instance drawn. ANGLE on
+     OpenGL with an NVIDIA card reported "glDrawArraysInstanced: Vertex buffer is not big enough for the draw call" each frame and the
+     owner's WebGL went down (Linux, RTX 3050); Vulkan and the other drivers let it pass (cf-explosoes 3) */
   const nV = pa.count, bp = Float32Array.from(pa.array), bn = Float32Array.from(geo.attributes.normal.array);
   const dg = new THREE.BufferGeometry(), dP = new Float32Array(nD * nV * 3), dN = new Float32Array(nD * nV * 3), dC = new Float32Array(nD * nV * 3);
   dg.setAttribute('position', new THREE.BufferAttribute(dP, 3).setUsage(THREE.DynamicDrawUsage)); dg.setAttribute('normal', new THREE.BufferAttribute(dN, 3).setUsage(THREE.DynamicDrawUsage));

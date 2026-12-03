@@ -197,7 +197,7 @@ console.log('-- what the card is given for the chunks and sparks --');
   class Ico extends Geo { constructor() { super(); this.setAttribute('position', new Attr(new Float32Array(60 * 3).map((_, i) => ((i * 7) % 5) / 5 - .4), 3)); } }
   class Obj { constructor(g, m) { this.geometry = g; this.material = m; this.visible = true; this.userData = {}; made.push(this.constructor.name); } }
   const THREE = { BufferGeometry: Geo, IcosahedronGeometry: Ico, RingGeometry: class extends Geo {}, BufferAttribute: Attr, InstancedBufferAttribute: class extends Attr { constructor(a, n) { super(a, n); made.push('InstancedBufferAttribute'); } },
-    Mesh: class Mesh extends Obj {}, InstancedMesh: class InstancedMesh extends Obj { constructor(g, m, n) { super(g, m); this.instanceMatrix = new Attr(new Float32Array(n * 16), 16); } setColorAt(i) { this.instanceColor = this.instanceColor || new THREE.InstancedBufferAttribute(new Float32Array(this.instanceMatrix.count * 3), 3); } }, LineSegments: class LineSegments extends Obj {}, Points: class Points extends Obj {},
+    Mesh: class Mesh extends Obj {}, InstancedMesh: class InstancedMesh extends Obj { constructor(g, m, n) { super(g, m); this.count = n; this.instanceMatrix = new Attr(new Float32Array(n * 16), 16); } setColorAt(i) { if (!this.instanceColor) this.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3 * this.count), 3); } } /* three r128's own rule: the colour buffer is sized by count when first set */, LineSegments: class LineSegments extends Obj {}, Points: class Points extends Obj {},
     MeshLambertMaterial: class { constructor(o) { Object.assign(this, o); } }, LineBasicMaterial: class { constructor(o) { Object.assign(this, o); made.push('LineBasicMaterial'); } }, ShaderMaterial: class { constructor(o) { Object.assign(this, o); } },
     Object3D: class { constructor() { this.matrix = { elements: [] }; } }, Color: class { constructor(r, g, b) { this.r = r; this.g = g; this.b = b; } }, DynamicDrawUsage: 1, AdditiveBlending: 2 };
   const ctx = vm.createContext({ XOFF: new Set(), Math, THREE, Float32Array, hash2: () => .5, XFX: { debN: [40, 120, 220], spkN: [60, 160, 300], grN: 6 } });
@@ -206,6 +206,15 @@ console.log('-- what the card is given for the chunks and sparks --');
   const F = ctx.$('XFX');
   ok(!made.includes('InstancedMesh') && !made.includes('InstancedBufferAttribute'), 'the chunks are no instanced mesh, with no instance attribute (made: ' + [...new Set(made)].join(', ') + ')');
   ok(!made.includes('LineBasicMaterial'), 'the sparks use a material of their own, not three.js\'s line program');
+  /* the cause, as ANGLE on OpenGL with an NVIDIA card reported it on bartolomeu (--use-angle=gl): "glDrawArraysInstanced: Vertex buffer is
+     not big enough for the draw call", every frame. The old debris set count 0 before its first setColorAt, so its instance colours got a
+     buffer of 0 floats. Every buffer the chunks are drawn from must hold what a draw of every chunk reads */
+  {
+    const m = F.D.m, nD = 120, short = [];
+    if (m.instanceMatrix) { if (!(m.instanceMatrix.array.length >= nD * 16)) short.push('instanceMatrix'); if (m.instanceColor && !(m.instanceColor.array.length >= nD * 3)) short.push('instanceColor ' + m.instanceColor.array.length + ' floats for ' + nD + ' chunks'); }
+    else for (const [k, a] of Object.entries(m.geometry.attributes)) if (!(a.array.length >= nD * F.D.nV * a.itemSize)) short.push(k);
+    ok(short.length === 0, 'every buffer the chunks are drawn from holds all ' + nD + ' of them' + (short.length ? ' (short: ' + short.join(', ') + ')' : ''));
+  }
   ok(F.D.m.visible === false && F.SP.m.visible === false, 'before any burst neither is drawn');
   ok(F.D.dP.length === 120 * F.D.nV * 3 && F.D.nV === 60, 'the debris buffer holds every chunk of Média, ' + F.D.nV + ' corners each');
 }

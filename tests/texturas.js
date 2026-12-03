@@ -117,17 +117,19 @@ console.log('-- a lost WebGL context: asked back; with the sun\'s shadow on, the
   /* bartolomeu (RTX 4060, Chrome 158, ANGLE Vulkan, NVIDIA 595.91): on Alta the GPU process dies on the first shadow pass, and a page of
      40 lines of three.js r128 with no code of the game dies the same; without the shadow the same Alta draws */
   const a = html.indexOf('/* ---------- graphics quality'), b = html.indexOf('/* the HUD: the hour, the light and the weather');
-  const mk = (store, shadowOn) => {
-    const built = [], tabs = [], baked = [];
+  const mk = (store, shadowOn, o = {}) => {
+    const built = [], tabs = [], baked = [], timers = [], shown = [];
     const ctx = vm.createContext({ console, localStorage: { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) },
-      document: { querySelectorAll: () => [], querySelector: () => null, getElementById: () => null, createElement: () => { const e = { dataset: {}, setAttribute() {}, append() {}, addEventListener: (k, f) => tabs.push({ e, f }) }; return e; } },
+      document: { body: { append: e => shown.push(e) }, querySelectorAll: () => [], querySelector: () => null, getElementById: () => null, createElement: () => { const e = { dataset: {}, style: {}, setAttribute() {}, append() {}, remove() { e.gone = true; }, addEventListener: (k, f) => tabs.push({ e, f }) }; return e; } },
+      location: { search: o.search || '', reload() {} }, setTimeout: (f, ms) => (timers.push({ f, ms }), timers.length), clearTimeout: id => { if (timers[id - 1]) timers[id - 1].off = true; },
       clamp: (v, lo, hi) => Math.min(hi, Math.max(lo, v)), rand: (lo, hi) => lo + Math.random() * (hi - lo),
       sky3Init() {}, buildWorld: () => built.push(1), skyScene() {}, resize() {}, ready: true, playMode: 'play', startDemo() {}, S: {},
-      renderer: { shadowMap: { enabled: !!shadowOn } }, VS: { impRT: {}, impG: [] }, vegBakeDraw: () => baked.push(1) });
+      dpr: 2, cw: 1920, ch: 1080, renderer: { pr: 2, getPixelRatio() { return this.pr; }, setPixelRatio(d) { this.pr = d; }, setSize() {}, shadowMap: { enabled: !!shadowOn }, getContext: () => ({ RENDERER: 7937, getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 37446 }), getParameter: () => o.gpu || 'ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Direct3D11 vs_5_0 ps_5_0, D3D11)' }) },
+      VS: { impRT: {}, impG: [] }, vegBakeDraw: () => baked.push(1) });
     vm.runInContext(html.slice(a, b) + '\n;globalThis.$ = s => eval(s);', ctx, { filename: 'gfx-lost.js' });
     if (shadowOn) ctx.$('ENV.sh = { castShadow: true }; ENV.terrain = { receiveShadow: true }');
     const ev = {}; ctx.$('gfxLost')({ addEventListener: (k, f) => (ev[k] = f) });
-    return { ctx, ev, built, tabs, baked };
+    return { ctx, ev, built, tabs, baked, timers, shown };
   };
   const store = new Map([['ceu-de-ferro-3d-graficos', 'alta']]);
   let { ctx, ev, built, baked } = mk(store, true);
@@ -142,6 +144,7 @@ console.log('-- a lost WebGL context: asked back; with the sun\'s shadow on, the
   ok(ctx.$('GFX.lv') === 1 && store.get('ceu-de-ferro-3d-graficos') === 'media', 'lost again without the shadow: one level down (Alta to Média), kept at once');
   ev.webglcontextrestored();
   ok(built.length === 0 && baked.length === 2 && /Gráficos reduzidos/.test(ctx.$('S.banner.text')) && /próxima partida/.test(ctx.$('S.banner.sub')), 'given back: the next world takes it, the player told: "' + ctx.$('S.banner.sub') + '"');
+  ok(ctx.$('renderer.pr') === 1.5, 'and the lower level\'s resolution at once (Alta 2 to Média 1.5)');
   /* the next visit */
   store.set('ceu-de-ferro-3d-graficos', 'alta'); let t;
   ({ ctx, tabs: t } = mk(store, false));
@@ -152,6 +155,23 @@ console.log('-- a lost WebGL context: asked back; with the sun\'s shadow on, the
   const st2 = new Map([['ceu-de-ferro-3d-graficos', 'alta']]); ({ ctx, ev } = mk(st2, false));
   ev.webglcontextlost({ preventDefault() {} });
   ok(!st2.has('cf-gfx-sombra') && st2.get('ceu-de-ferro-3d-graficos') === 'media', 'lost on a world without the shadow (Alta only picked for the next): the level drops, the shadow is not blamed');
+  /* never the first fall where it is known: ANGLE over Vulkan on NVIDIA starts without the sun's shadow */
+  const VK = 'ANGLE (NVIDIA, Vulkan 1.4.329 (NVIDIA NVIDIA GeForce RTX 4060 Laptop GPU (0x000028A0)), NVIDIA)';
+  const st3 = new Map([['ceu-de-ferro-3d-graficos', 'alta']]); let r3 = mk(st3, false, { gpu: VK }); r3.ctx.$('gfxAuto()');
+  ok(r3.ctx.$('GFX.risk') === true && r3.ctx.$('GFXQ[2].shadow') === 0 && !st3.has('cf-gfx-sombra'), 'ANGLE Vulkan on NVIDIA: Alta starts without the sun\'s shadow, before the first world (not kept: the next visit looks again)');
+  const alta3 = r3.tabs.find(x => x.e.dataset.gfx === 'alta'); alta3.f();
+  ok(r3.ctx.$('GFXQ[2].shadow') === 0, 'there Alta picked again does not bring the shadow back');
+  r3 = mk(new Map([['ceu-de-ferro-3d-graficos', 'alta']]), false, { gpu: VK, search: '?sombra=1' }); r3.ctx.$('gfxAuto()');
+  ok(r3.ctx.$('GFX.risk') === false && r3.ctx.$('GFXQ[2].shadow') === 320, '?sombra=1 asks for it anyway');
+  r3 = mk(new Map([['ceu-de-ferro-3d-graficos', 'alta']]), false); r3.ctx.$('gfxAuto()');
+  ok(r3.ctx.$('GFX.risk') === false && r3.ctx.$('GFXQ[2].shadow') === 320, 'NVIDIA under Direct3D 11 (Chrome on Windows): the shadow as before');
+  /* a context the browser never gives back: a notice and a button, never a blank page */
+  r3 = mk(new Map([['ceu-de-ferro-3d-graficos', 'media']]), false); r3.ev.webglcontextlost({ preventDefault() {} });
+  const T = r3.timers[r3.timers.length - 1]; ok(T && T.ms === 4000 && !T.off && r3.shown.length === 0, 'lost: 4 s for the browser to give it back');
+  T.f(); ok(r3.shown.length === 1 && r3.shown[0].id === 'gfxDead', 'not given back: a notice over the page with a button to load it again');
+  r3.ev.webglcontextrestored(); ok(r3.shown[0].gone === true, 'given back after all: the notice goes');
+  r3 = mk(new Map([['ceu-de-ferro-3d-graficos', 'media']]), false); r3.ev.webglcontextlost({ preventDefault() {} }); r3.ev.webglcontextrestored();
+  ok(r3.timers[r3.timers.length - 1].off === true && r3.shown.length === 0, 'given back in time: no notice');
   const sh = cut('if (ENV.sh) {   // the shadow\'s box follows the camera', '\n    ENV.sh.target');
   ok(sh && /r = ENV\.shR, st = r \* 2 \/ 2048/.test(sh), 'the shadow\'s box follows the eye by the radius its world was built with, not the level picked for the next');
   ok(/if \(typeof boot === 'function'\) boot = \(g => \(\) => \{ g\(\); if \(renderer\) gfxLost\(renderer\.domElement\); \}\)\(boot\);/.test(html), 'the page\'s canvas is watched from boot');

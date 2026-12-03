@@ -73666,9 +73666,23 @@ function gfxShadow(on) {
 }
 try { if (localStorage.getItem('cf-gfx-sombra') === '0') { GFX.noSh = true; for (const q of GFXQ) q.shadow = 0; } } catch (e) {}
 /* with nothing picked yet, the first world looks at the video card: Baixa on one built into the processor (or drawn in software), Média otherwise */
+const gfxGPU = () => { let s = ''; try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); s = e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); } catch (e) {} return String(s || ''); };
+/* the video cards whose driver dies on three.js r128's shadow map (cf-texturas: ANGLE over Vulkan on NVIDIA, an RTX 4060 and an RTX 3060, the
+   GPU process killed on the first shadow pass): the sun's shadow never turned on there (GFX.risk), so not even the first world falls; not kept
+   (the next visit looks again), and Alta picked again does not bring it back there; ?sombra=1 asks for it anyway (and over a fall kept) */
+function gfxRisk() {
+  if (GFX.risk !== undefined || !renderer) return;
+  let force = false; try { force = /[?&]sombra=1/.test(location.search); } catch (e) {}
+  if (force) { GFX.risk = false; if (GFX.noSh) { GFX.noSh = false; for (const q of GFXQ) q.shadow = q.sh0; } return; }
+  const s = gfxGPU(); GFX.risk = /vulkan/i.test(s) && /nvidia|geforce|rtx/i.test(s);
+  if (!GFX.risk) return;
+  GFX.noSh = true; for (const q of GFXQ) q.shadow = 0;
+  for (const b of document.querySelectorAll('.tab[data-gfx="alta"]')) b.title = 'Gráficos Alta: mais detalhe; sem a sombra do sol nesta placa de vídeo (o driver cai nela)';
+}
 function gfxAuto() {
+  gfxRisk();
   if (GFX.saved || GFX.auto || !renderer) return; GFX.auto = true;
-  let s = ''; try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); s = e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); } catch (e) {}
+  const s = gfxGPU();
   GFX.lv = /intel|llvmpipe|swiftshader|software|apple|adreno|mali|powervr|radeon\(tm\) graphics|vega \d+ graphics/i.test(s) && !/nvidia|geforce|rtx|radeon rx|arc\(tm\) a\d/i.test(s) ? 0 : 1;
   for (const b of document.querySelectorAll('.tab[data-gfx]')) b.setAttribute('aria-selected', String(b.dataset.gfx === GFXQ[GFX.lv].k));
 }
@@ -74145,12 +74159,23 @@ resize = (g => () => { g(); const d = Math.min(dpr, GFXQ[GFX.lv].dpr); if (rende
    taken by the next world (as a pick in the options). When the context comes back three.js uploads the meshes and textures again by
    itself: the world is not built again (a live match keeps every mesh it has; building it would leave them in the old scene), the shadow
    is let go where it stands (the light, the renderer, the box that follows the eye), the impostors are drawn again into their target
-   (what a target held is lost with the context) and the player told (cf-texturas: on Alta an RTX 4060 and an RTX 3060 under ANGLE Vulkan
+   (what a target held is lost with the context) and the player told; not given back in 4 s, a notice and a button to load again (gfxDead) (cf-texturas: on Alta an RTX 4060 and an RTX 3060 under ANGLE Vulkan
    drew nothing, the GPU process dying on the first shadow pass; without the shadow the same Alta drew 1.9 M triangles) */
 function gfxLostLv() {
   if (GFX.lv <= 0) return;
   GFX.lv--; try { localStorage.setItem(GFX.key, GFXQ[GFX.lv].k); } catch (e) {}
   for (const b of document.querySelectorAll('.tab[data-gfx]')) b.setAttribute('aria-selected', String(b.dataset.gfx === GFXQ[GFX.lv].k));
+}
+/* the context not given back (the browser gives up after its GPU process fell too often): a notice over the black page, the quality already
+   lowered and kept, and a button that loads the page again; never a blank screen without a word */
+function gfxDead() {
+  if (GFX.dead || typeof document === 'undefined' || !document.body) return;
+  const d = GFX.dead = document.createElement('div'), p = document.createElement('p'), b = document.createElement('button');
+  d.id = 'gfxDead'; d.setAttribute('role', 'alert');
+  d.style.cssText = 'position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#14171a;color:#e8e2d0;font:16px system-ui,sans-serif;text-align:center;padding:24px';
+  p.textContent = 'A placa de vídeo parou de desenhar o jogo. A qualidade já foi reduzida para ' + GFXQ[GFX.lv].nm + (GFX.noSh ? ', sem a sombra do sol' : '') + '; recarregue para continuar.';
+  b.type = 'button'; b.className = 'button'; b.textContent = 'Recarregar'; b.addEventListener('click', () => location.reload());
+  d.append(p, b); document.body.append(d);
 }
 function gfxShadowOff() {
   renderer.shadowMap.enabled = false;
@@ -74163,10 +74188,12 @@ function gfxLost(el) {
     e.preventDefault(); GFX.lost = (GFX.lost || 0) + 1;
     if (renderer && renderer.shadowMap.enabled) { try { localStorage.setItem('cf-gfx-sombra', '0'); } catch (e) {} GFX.why = 'sombra'; }   // what this world draws, not the level picked for the next; kept now, applied when it comes back
     else if (GFX.why !== 'sombra') { gfxLostLv(); GFX.why = 'nivel'; }
+    clearTimeout(GFX.deadT); GFX.deadT = setTimeout(gfxDead, 4000);
   });
   el.addEventListener('webglcontextrestored', () => {
-    const sh = GFX.why === 'sombra'; GFX.why = null;
-    if (sh) { gfxShadow(false); gfxShadowOff(); }
+    const sh = GFX.why === 'sombra'; GFX.why = null; clearTimeout(GFX.deadT);
+    if (GFX.dead) { GFX.dead.remove(); GFX.dead = null; }
+    if (sh) { gfxShadow(false); gfxShadowOff(); } else resize();   // a level down: its resolution at once (resize reads GFXQ[GFX.lv].dpr), the rest with the next world
     if (VS.impRT) vegBakeDraw(VS.impRT, VS.impG);
     if (playMode === 'demo') { if (!sh && ready) startDemo(); return; }
     if (S) S.banner = sh ? { text: 'Sombras do sol desligadas', sub: 'A placa de vídeo caiu ao desenhar as sombras; o resto da qualidade ' + GFXQ[GFX.lv].nm + ' continua (escolha ' + GFXQ[GFX.lv].nm + ' nas opções para tentar de novo)', life: 8 }
@@ -74189,7 +74216,7 @@ function gfxSet(q) {
     const b = document.createElement('button'); b.className = 'tab'; b.type = 'button'; b.setAttribute('role', 'tab'); b.dataset.gfx = g.k; b.setAttribute('aria-selected', String(g.k === GFXQ[GFX.lv].k));
     b.title = 'Gráficos ' + g.nm + (g.k === 'baixa' ? ': para placas de vídeo integradas' : g.k === 'alta' ? ': sombras do sol e mais detalhe, para placas dedicadas' : ': chão, água e nuvens detalhados');
     const t = document.createElement('b'), s = document.createElement('span'); t.textContent = g.nm; s.textContent = 'gráficos ' + g.sub; b.append(t, s);
-    b.addEventListener('click', () => { if (GFX.noSh && g.sh0) gfxShadow(true); gfxSet(g.k); }); seg.append(b);   // Alta picked again: its shadow tried again
+    b.addEventListener('click', () => { if (GFX.noSh && g.sh0 && !GFX.risk) gfxShadow(true); gfxSet(g.k); }); seg.append(b);   // Alta picked again: its shadow tried again
   }
   const o = document.getElementById('optGfxN'); if (o && o.parentNode) o.parentNode.insertBefore(seg, o); else { const h = document.querySelector('.hg-top'); if (h) h.append(seg); }   // in Opções (cf-pol2 P23: it was hidden in Partida)
 })();

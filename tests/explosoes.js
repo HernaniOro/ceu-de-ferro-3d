@@ -186,6 +186,30 @@ console.log('-- what flies --');
   ok(weak.deb <= 12 && weak.spk <= 22 && weak.deb < land.deb && weak.spk < land.spk, 'on Baixa a burst throws no more chunks and sparks than the plain counts (' + weak.deb + ' of 12, ' + weak.spk + ' of 22), fewer than on Média');
 }
 
+console.log('-- what the card is given for the chunks and sparks --');
+{
+  /* the debris took the owner's WebGL down (Brave on Linux, ANGLE's OpenGL, an RTX 3050: ?xfx=sem-estilhacos alone kept it up) while it was an
+     InstancedMesh with instanceColor, drawn from the first frame with no instance. Built here with a three.js that records what is made: no
+     instanced mesh nor instance attribute, and nothing handed to the card until a chunk or a spark flies */
+  const made = [];
+  class Attr { constructor(a, n) { this.array = a; this.itemSize = n; this.count = a.length / n; this.updateRange = {}; } setUsage() { return this; } getX(i) { return this.array[i * 3]; } getY(i) { return this.array[i * 3 + 1]; } getZ(i) { return this.array[i * 3 + 2]; } setXYZ(i, x, y, z) { this.array.set([x, y, z], i * 3); } }
+  class Geo { constructor() { this.attributes = {}; made.push(this.constructor.name); } setAttribute(k, a) { this.attributes[k] = a; return this; } setDrawRange(a, b) { this.drawn = b; } computeVertexNormals() { this.attributes.normal = new Attr(new Float32Array(this.attributes.position.array.length), 3); } dispose() {} rotateX() { return this; } }
+  class Ico extends Geo { constructor() { super(); this.setAttribute('position', new Attr(new Float32Array(60 * 3).map((_, i) => ((i * 7) % 5) / 5 - .4), 3)); } }
+  class Obj { constructor(g, m) { this.geometry = g; this.material = m; this.visible = true; this.userData = {}; made.push(this.constructor.name); } }
+  const THREE = { BufferGeometry: Geo, IcosahedronGeometry: Ico, RingGeometry: class extends Geo {}, BufferAttribute: Attr, InstancedBufferAttribute: class extends Attr { constructor(a, n) { super(a, n); made.push('InstancedBufferAttribute'); } },
+    Mesh: class Mesh extends Obj {}, InstancedMesh: class InstancedMesh extends Obj { constructor(g, m, n) { super(g, m); this.instanceMatrix = new Attr(new Float32Array(n * 16), 16); } setColorAt(i) { this.instanceColor = this.instanceColor || new THREE.InstancedBufferAttribute(new Float32Array(this.instanceMatrix.count * 3), 3); } }, LineSegments: class LineSegments extends Obj {}, Points: class Points extends Obj {},
+    MeshLambertMaterial: class { constructor(o) { Object.assign(this, o); } }, LineBasicMaterial: class { constructor(o) { Object.assign(this, o); made.push('LineBasicMaterial'); } }, ShaderMaterial: class { constructor(o) { Object.assign(this, o); } },
+    Object3D: class { constructor() { this.matrix = { elements: [] }; } }, Color: class { constructor(r, g, b) { this.r = r; this.g = g; this.b = b; } }, DynamicDrawUsage: 1, AdditiveBlending: 2 };
+  const ctx = vm.createContext({ XOFF: new Set(), Math, THREE, Float32Array, hash2: () => .5, XFX: { debN: [40, 120, 220], spkN: [60, 160, 300], grN: 6 } });
+  vm.runInContext(line('const XDS = ') + '\n' + fn('function xInit2(') + '\n;globalThis.$ = s => eval(s);', ctx);
+  ctx.$('xInit2')({ add() {} }, 1);
+  const F = ctx.$('XFX');
+  ok(!made.includes('InstancedMesh') && !made.includes('InstancedBufferAttribute'), 'the chunks are no instanced mesh, with no instance attribute (made: ' + [...new Set(made)].join(', ') + ')');
+  ok(!made.includes('LineBasicMaterial'), 'the sparks use a material of their own, not three.js\'s line program');
+  ok(F.D.m.visible === false && F.SP.m.visible === false, 'before any burst neither is drawn');
+  ok(F.D.dP.length === 120 * F.D.nV * 3 && F.D.nV === 60, 'the debris buffer holds every chunk of Média, ' + F.D.nV + ' corners each');
+}
+
 console.log('-- a weak card: the smoke and the puffs\' size --');
 {
   /* a burst of class 1 high in the air (no mark, no mushroom, no shell, no fire left burning), xp counting the puffs of each kind */

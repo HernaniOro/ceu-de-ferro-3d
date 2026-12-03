@@ -109,22 +109,37 @@ console.log('-- the look (LOOKV) and its tone curve --');
   ok(/renderer\.toneMapping = LOOKV\.k \? THREE\.CustomToneMapping : THREE\.NoToneMapping/.test(html), 'the renderer takes it with the look, before the first frame (envApply)');
   ok(/#include <tonemapping_fragment>\n\t#include <fog_fragment>/.test(cut('const ENV_WATER_F = `', '`;') || ''), 'the water is toned as the ground it meets');
 }
-console.log('-- a lost WebGL context: asked back, one level down, the world built again --');
+console.log('-- a lost WebGL context: asked back; with the sun\'s shadow on, the shadow goes, else one level down --');
 {
+  /* bartolomeu (RTX 4060, Chrome 158, ANGLE Vulkan, NVIDIA 595.91): on Alta the GPU process dies on the first shadow pass, and a page of
+     40 lines of three.js r128 with no code of the game dies the same; without the shadow the same Alta draws */
   const a = html.indexOf('/* ---------- graphics quality'), b = html.indexOf('/* the HUD: the hour, the light and the weather');
-  const store = new Map([['ceu-de-ferro-3d-graficos', 'alta']]), built = [], demos = [];
-  const ctx = vm.createContext({ console, localStorage: { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) },
-    document: { querySelectorAll: () => [] }, clamp: (v, lo, hi) => Math.min(hi, Math.max(lo, v)), rand: (lo, hi) => lo + Math.random() * (hi - lo),
-    sky3Init() {}, buildWorld: () => built.push(1), skyScene() {}, resize() {}, ready: true, playMode: 'play', startDemo: () => demos.push(1), S: {} });
-  vm.runInContext(html.slice(a, b) + '\n;globalThis.$ = s => eval(s);', ctx, { filename: 'gfx-lost.js' });
-  ctx.$('envApply = () => {}');   // buildWorld's look (envApply) needs the scene: here only that the world is built again
-  const ev = {}, el = { addEventListener: (k, f) => (ev[k] = f) };
-  ctx.$('gfxLost')(el);
-  let prevented = false; ev.webglcontextlost && ev.webglcontextlost({ preventDefault: () => (prevented = true) });
-  ok(ctx.$('GFX.lv') === 2 && prevented, 'lost: the page asks for the context back (preventDefault) and changes nothing yet');
-  ev.webglcontextrestored && ev.webglcontextrestored();
-  ok(ctx.$('GFX.lv') === 1 && store.get('ceu-de-ferro-3d-graficos') === 'media', 'given back: the graphics one level down (Alta to Média), kept for the next visit');
-  ok(built.length === 1 && /Gráficos reduzidos/.test(ctx.$('S.banner.text')), 'in a match the world is built again and the player told: "' + ctx.$('S.banner.text') + '"');
+  const mk = store => {
+    const built = [], tabs = [];
+    const ctx = vm.createContext({ console, localStorage: { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) },
+      document: { querySelectorAll: () => [], querySelector: () => null, getElementById: () => null, createElement: () => { const e = { dataset: {}, setAttribute() {}, append() {}, addEventListener: (k, f) => tabs.push({ e, f }) }; return e; } },
+      clamp: (v, lo, hi) => Math.min(hi, Math.max(lo, v)), rand: (lo, hi) => lo + Math.random() * (hi - lo),
+      sky3Init() {}, buildWorld: () => built.push(1), skyScene() {}, resize() {}, ready: true, playMode: 'play', startDemo() {}, S: {} });
+    vm.runInContext(html.slice(a, b) + '\n;globalThis.$ = s => eval(s);', ctx, { filename: 'gfx-lost.js' });
+    ctx.$('envApply = () => {}');   // buildWorld's look (envApply) needs the scene: here only that the world is built again
+    const ev = {}; ctx.$('gfxLost')({ addEventListener: (k, f) => (ev[k] = f) });
+    return { ctx, ev, built, tabs };
+  };
+  const store = new Map([['ceu-de-ferro-3d-graficos', 'alta']]);
+  let { ctx, ev, built } = mk(store);
+  let prevented = false; ev.webglcontextlost({ preventDefault: () => (prevented = true) }); ev.webglcontextlost({ preventDefault() {} });   // Chrome loses it twice
+  ok(prevented && ctx.$('GFX.lv') === 2 && ctx.$('GFXQ[2].shadow') === 0 && store.get('cf-gfx-sombra') === '0', 'lost on Alta with the sun\'s shadow: asked back (preventDefault), the shadow off at once and kept (if the context never comes back, the next visit starts without it)');
+  ev.webglcontextrestored();
+  ok(ctx.$('GFX.lv') === 2 && store.get('ceu-de-ferro-3d-graficos') === 'alta', 'given back: still Alta, only without the shadow');
+  ok(built.length === 1 && /Sombras do sol desligadas/.test(ctx.$('S.banner.text')), 'the world built again and the player told: "' + ctx.$('S.banner.text') + '"');
+  ev.webglcontextlost({ preventDefault() {} }); ev.webglcontextrestored();
+  ok(ctx.$('GFX.lv') === 1 && store.get('ceu-de-ferro-3d-graficos') === 'media' && /Gráficos reduzidos/.test(ctx.$('S.banner.text')), 'lost again without the shadow: one level down (Alta to Média), kept: "' + ctx.$('S.banner.text') + '"');
+  /* the next visit */
+  store.set('ceu-de-ferro-3d-graficos', 'alta'); let t;
+  ({ ctx, tabs: t } = mk(store));
+  ok(ctx.$('GFX.lv') === 2 && ctx.$('GFXQ[2].shadow') === 0 && ctx.$('GFX.noSh') === true, 'the next visit: Alta without the shadow from the first world');
+  const alta = t.find(x => x.e.dataset.gfx === 'alta');
+  ok(alta && (alta.f(), ctx.$('GFXQ[2].shadow') === 320 && !store.has('cf-gfx-sombra')), 'Alta picked again in the options: its shadow tried again');
   ok(/if \(typeof boot === 'function'\) boot = \(g => \(\) => \{ g\(\); if \(renderer\) gfxLost\(renderer\.domElement\); \}\)\(boot\);/.test(html), 'the page\'s canvas is watched from boot');
 }
 done();

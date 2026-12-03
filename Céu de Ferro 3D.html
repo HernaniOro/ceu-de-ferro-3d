@@ -73652,6 +73652,15 @@ const gfxLevel = () => GFX.lv;
 const LOOKV = { def: 2, k: 2, e: 1, sat: 1 };   // def 2: the captain's choice on the Lavish board (cf-texturas, option C); ?visual=0 gives back the old look
 try { const m = typeof location !== 'undefined' && location.search.match(/[?&]visual=(\d)/), v = m ? m[1] : localStorage.getItem('cf-visual'); LOOKV.k = v !== null && v !== '' ? clamp(+v | 0, 0, 2) : LOOKV.def; } catch (e) { LOOKV.k = LOOKV.def; }
 try { const q = GFXQ.findIndex(g => g.k === localStorage.getItem(GFX.key)); if (q >= 0) { GFX.lv = q; GFX.saved = true; } } catch (e) {}
+/* the sun's shadow off on every level (GFX.noSh, kept in cf-gfx-sombra): where the video card's driver dies drawing three.js r128's shadow
+   map (cf-texturas: Chrome + ANGLE Vulkan + NVIDIA, a page of 40 lines with no code of the game falls the same, and no lighter shadow,
+   smaller map or other filter keeps it up), the rest of Alta draws; choosing Alta again in the options tries the shadow once more */
+for (const q of GFXQ) q.sh0 = q.shadow;
+function gfxShadow(on) {
+  GFX.noSh = !on; for (const q of GFXQ) q.shadow = on ? q.sh0 : 0;
+  try { if (on) localStorage.removeItem('cf-gfx-sombra'); else localStorage.setItem('cf-gfx-sombra', '0'); } catch (e) {}
+}
+try { if (localStorage.getItem('cf-gfx-sombra') === '0') { GFX.noSh = true; for (const q of GFXQ) q.shadow = 0; } } catch (e) {}
 /* with nothing picked yet, the first world looks at the video card: Baixa on one built into the processor (or drawn in software), Média otherwise */
 function gfxAuto() {
   if (GFX.saved || GFX.auto || !renderer) return; GFX.auto = true;
@@ -74126,14 +74135,24 @@ skyScene = (g => () => {
 resize = (g => () => { g(); const d = Math.min(dpr, GFXQ[GFX.lv].dpr); if (renderer && d !== renderer.getPixelRatio()) { renderer.setPixelRatio(d); renderer.setSize(cw, ch, false); } })(resize);
 /* a lost WebGL context (the video card's driver reset the drawing: too much for it at this level, or the system took it back): three.js
    then draws nothing and every shader fails with an empty log, the screen black for the rest of the match. The page asks the browser to give
-   the context back (preventDefault) and, when it does, drops the graphics one level (kept, so the next world and the next visit start
-   there), builds the world again and tells the player (cf-texturas: on Alta an RTX 4060 under ANGLE Vulkan drew nothing) */
+   the context back (preventDefault). Lost with the sun's shadow on, the shadow goes (gfxShadow, kept at once: if the browser never gives
+   the context back, the next visit starts without it); lost without it, the graphics drop one level (kept too). When the context comes
+   back the world is built again and the player told (cf-texturas: on Alta an RTX 4060 under ANGLE Vulkan drew nothing, the GPU process
+   dying on the first shadow pass; without the shadow the same Alta drew 1.9 M triangles) */
 function gfxLost(el) {
   if (!el || el.__gfxLost) return; el.__gfxLost = true;
-  el.addEventListener('webglcontextlost', e => { e.preventDefault(); GFX.lost = (GFX.lost || 0) + 1; });
+  el.addEventListener('webglcontextlost', e => {
+    e.preventDefault(); GFX.lost = (GFX.lost || 0) + 1;
+    if (GFXQ[GFX.lv].shadow) { gfxShadow(false); GFX.why = 'sombra'; } else if (GFX.why !== 'sombra') GFX.why = 'nivel';
+  });
   el.addEventListener('webglcontextrestored', () => {
-    if (GFX.lv > 0) gfxSet(GFX.lv - 1);
-    if (playMode !== 'demo' && S) { buildWorld(); S.banner = { text: 'Gráficos reduzidos', sub: 'A placa de vídeo reiniciou o desenho; a qualidade baixou para ' + GFXQ[GFX.lv].nm, life: 6 }; }
+    const sh = GFX.why === 'sombra'; GFX.why = null;
+    if (!sh && GFX.lv > 0) { GFX.lv--; try { localStorage.setItem(GFX.key, GFXQ[GFX.lv].k); } catch (e) {} for (const b of document.querySelectorAll('.tab[data-gfx]')) b.setAttribute('aria-selected', String(b.dataset.gfx === GFXQ[GFX.lv].k)); }
+    if (playMode === 'demo') { if (ready) startDemo(); return; }
+    if (!S) return;
+    buildWorld();
+    S.banner = sh ? { text: 'Sombras do sol desligadas', sub: 'A placa de vídeo caiu ao desenhar as sombras; o resto da qualidade ' + GFXQ[GFX.lv].nm + ' continua (escolha ' + GFXQ[GFX.lv].nm + ' nas opções para tentar de novo)', life: 8 }
+      : { text: 'Gráficos reduzidos', sub: 'A placa de vídeo reiniciou o desenho; a qualidade baixou para ' + GFXQ[GFX.lv].nm, life: 6 };
   });
 }
 if (typeof boot === 'function') boot = (g => () => { g(); if (renderer) gfxLost(renderer.domElement); })(boot);
@@ -74152,7 +74171,7 @@ function gfxSet(q) {
     const b = document.createElement('button'); b.className = 'tab'; b.type = 'button'; b.setAttribute('role', 'tab'); b.dataset.gfx = g.k; b.setAttribute('aria-selected', String(g.k === GFXQ[GFX.lv].k));
     b.title = 'Gráficos ' + g.nm + (g.k === 'baixa' ? ': para placas de vídeo integradas' : g.k === 'alta' ? ': sombras do sol e mais detalhe, para placas dedicadas' : ': chão, água e nuvens detalhados');
     const t = document.createElement('b'), s = document.createElement('span'); t.textContent = g.nm; s.textContent = 'gráficos ' + g.sub; b.append(t, s);
-    b.addEventListener('click', () => gfxSet(g.k)); seg.append(b);
+    b.addEventListener('click', () => { if (GFX.noSh && g.sh0) gfxShadow(true); gfxSet(g.k); }); seg.append(b);   // Alta picked again: its shadow tried again
   }
   const o = document.getElementById('optGfxN'); if (o && o.parentNode) o.parentNode.insertBefore(seg, o); else { const h = document.querySelector('.hg-top'); if (h) h.append(seg); }   // in Opções (cf-pol2 P23: it was hidden in Partida)
 })();

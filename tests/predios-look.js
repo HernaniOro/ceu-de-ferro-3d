@@ -63,4 +63,29 @@ console.log('-- where a piece settles --');
   ok(Bx.pl.every((n, i) => !i || n > Bx.pl[i - 1]) && Bx.rl.every((n, i) => !i || n > Bx.rl[i - 1]) && Bx.budget[0] <= 80, 'fewer pieces on Baixa: the lighter path (' + Bx.pl + ' in the air, ' + Bx.rl + ' left)');
   ok(Bx.modes.length === 3 && Bx.modes[Bx.mode], 'three looks, one picked (' + Bx.mode + ')');
 }
+console.log('-- the city sheet outlives the video card dying --');
+{
+  /* a canvas that writes down what is drawn on it: the sheet painted again after its context came back is the same sheet, and the texture
+     is sent to the card again */
+  const mk = () => {
+    const log = [], on = {}, grad = { addColorStop: (...a) => log.push(['stop', ...a]) };
+    const g = new Proxy({}, {
+      get: (t, k) => k in t ? t[k] : (/^create/.test(k) ? (...a) => (log.push([k, ...a]), grad) : (...a) => { log.push([k, ...a]); return { width: 10 }; }),
+      set: (t, k, v) => { if (typeof v !== 'function') log.push(['=' + String(k), v]); t[k] = v; return true; }
+    });
+    const cv = { opts: null, log, on, getContext(kind, o) { this.opts = o; return g; }, addEventListener(e, f) { on[e] = f; },
+      set width(v) { log.length = 0; this.w = v; }, get width() { return this.w; }, height: 0 };   // a canvas sized again is cleared
+    return cv;
+  };
+  const cv = mk(), C3 = { document: { createElement: () => cv }, Math, THREE: { CanvasTexture: function (c) { this.image = c; this.version = 1; Object.defineProperty(this, 'needsUpdate', { set: () => this.version++ }); }, LinearMipmapLinearFilter: 1008 } };
+  vm.createContext(C3);
+  vm.runInContext('const CITY = ' + JSON.stringify({ gap: CITY.gap }) + ', TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v));\n' + html.slice(html.indexOf('const CLOOK = {'), html.indexOf(' };\n', html.indexOf('const CLOOK = {')) + 4) + html.slice(html.indexOf('let cityTexC = null;'), html.indexOf('\n}\n', html.indexOf('function cityTex(')) + 3) + '\nglobalThis.cityTex = cityTex;', C3);
+  const t = C3.cityTex(), first = JSON.stringify(cv.log);
+  ok(cv.opts && cv.opts.willReadFrequently === true, 'its canvas is kept in the processor\'s memory, where the card dying cannot clear it');
+  ok(cv.log.length > 500 && C3.cityTex() === t, 'painted once (' + cv.log.length + ' strokes), then the same texture every world');
+  cv.log.length = 0; const v = t.version;
+  ok(typeof cv.on.contextrestored === 'function', 'it listens for its canvas given back');
+  cv.on.contextrestored();
+  ok(JSON.stringify(cv.log) === first && t.version > v, 'given back blank, it is painted again stroke for stroke and sent to the card again');
+}
 done();

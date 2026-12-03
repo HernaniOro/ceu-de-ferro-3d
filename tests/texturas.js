@@ -103,6 +103,7 @@ console.log('-- the look (LOOKV) and its tone curve --');
     ok(ctx.$('LOOKV.k') === want, (q || 'no ?visual=') + ': look ' + want);
   }
   ok(a > 0 && a < b, 'the look sits in the graphics block');
+  ok(/const rich = LOOKV\.k > 1 && GFX\.lv > 0;/.test(html) && /if \(rich\) head \+= 'float tpG\(/.test(html) && /if \(rich\) sh\.fragmentShader = sh\.fragmentShader/.test(html), 'the richer ground (6 more reads a pixel) not on Baixa, the level for weak cards; its program apart by level (env-terrain-<lv>)');
   ok(/new THREE\.MeshBasicMaterial\(\{ map: WCAM\.rt\.texture, depthTest: false, depthWrite: false, toneMapped: false \}\)/.test(html), 'the gun camera\'s inset is not toned twice (r128 tones a scene drawn into a target too)');
   ok(/vec3 CustomToneMapping\( vec3 color \) \{\n\tvec3 l = pow\( max\( color, 0\.0 \), vec3\( 2\.2 \) \) \* toneMappingExposure;/.test(html), 'the tone curve replaces three.js\'s empty CustomToneMapping');
   /* the curve in JS: black stays black, it rises everywhere, white rolls off below 1, the midtones open */

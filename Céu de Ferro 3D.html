@@ -73832,7 +73832,8 @@ function envTerrainHook(sh) {
   sh.vertexShader = 'attribute vec2 envS;\nvarying vec3 vEnvW;\nvarying vec3 vEnvN;\nvarying vec2 vEnvS;\n' + sh.vertexShader.replace('#include <begin_vertex>',
     '#include <begin_vertex>\n\tvEnvW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;\n\tvEnvN = normalize( mat3( modelMatrix ) * objectNormal );\n\tvEnvS = envS;');
   let head = '#define ENV_Q ' + Q.det + '\nuniform sampler2D tEnv;\nuniform sampler2D tEnvN;\nuniform vec3 uSand;\nuniform vec3 uSnow;\nuniform vec3 uRock;\nuniform vec3 uSoil;\nuniform float uBump;\nuniform float uSat;\nuniform float uTone;\nuniform float uWL;\nuniform float uWet;\nvarying vec3 vEnvW;\nvarying vec3 vEnvN;\nvarying vec2 vEnvS;\n' + GRP_GLSL();
-  if (LOOKV.k > 1) head += 'float tpG( float s ) { vec3 w = pow( abs( vEnvN ), vec3( 4.0 ) ); w /= w.x + w.y + w.z; return texture2D( tEnv, vEnvW.zy * s ).g * w.x + texture2D( tEnv, vEnvW.xz * s ).g * w.y + texture2D( tEnv, vEnvW.xy * s ).g * w.z; }\nconst mat2 eR1 = mat2( 0.799, 0.602, -0.602, 0.799 ), eR2 = mat2( 0.326, 0.946, -0.946, 0.326 );\n';
+  const rich = LOOKV.k > 1 && GFX.lv > 0;   // the richer ground not on Baixa: 6 more reads a pixel of ground on the cards Baixa is for (the tone curve stays)
+  if (rich) head += 'float tpG( float s ) { vec3 w = pow( abs( vEnvN ), vec3( 4.0 ) ); w /= w.x + w.y + w.z; return texture2D( tEnv, vEnvW.zy * s ).g * w.x + texture2D( tEnv, vEnvW.xz * s ).g * w.y + texture2D( tEnv, vEnvW.xy * s ).g * w.z; }\nconst mat2 eR1 = mat2( 0.799, 0.602, -0.602, 0.799 ), eR2 = mat2( 0.326, 0.946, -0.946, 0.326 );\n';
   sh.fragmentShader = head + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
 	float eD = distance( vEnvW, cameraPosition ), eFine = 1.0 - smoothstep( 400.0, 1800.0, eD );
 	vec2 eG = vec2( 0.0 );
@@ -73881,7 +73882,7 @@ function envTerrainHook(sh) {
 #endif`).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#if ENV_Q > 0\n\tnormal = normalize( ( viewMatrix * vec4( normalize( normalize( vEnvN ) - vec3( eG.x, 0.0, eG.y ) ), 0.0 ) ).xyz );\n#endif')
     .replace('#include <lights_phong_fragment>', '#include <lights_phong_fragment>\n\tmaterial.specularShininess = mix( material.specularShininess, 48.0, eWk );\n\tmaterial.specularColor = mix( material.specularColor, vec3( 0.14 ), eWk );')
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_FOG\n\tif ( eRef > 0.0 ) totalEmissiveRadiance += fogColor * pow( 1.0 - clamp( dot( normalize( cameraPosition - vEnvW ), normalize( vEnvN ) ), 0.0, 1.0 ), 3.0 ) * eRef * 0.5;\n#endif');   // the wet ground mirrors the sky (the haze\'s colour) at a grazing look
-  if (LOOKV.k > 1) sh.fragmentShader = sh.fragmentShader   // the richer ground (LOOKV 2): the wide octaves turned, the rock three ways
+  if (rich) sh.fragmentShader = sh.fragmentShader   // the richer ground (LOOKV 2, Média and Alta): the wide octaves turned, the rock three ways
     .replace('texture2D( tEnv, eUv * ( 1.0 / 181.0 )', 'texture2D( tEnv, eR1 * eUv * ( 1.0 / 181.0 )')
     .replace('texture2D( tEnv, eUv * ( 1.0 / 1637.0 )', 'texture2D( tEnv, eR2 * eUv * ( 1.0 / 1637.0 )')
     .replace('uRock * ( 0.62 + 0.55 * mix( 0.5, d1.g, eFine ) ) * ( 0.85 + 0.3 * d2.g )', 'uRock * ( 0.62 + 0.55 * mix( 0.5, tpG( 1.0 / 23.0 ), eFine ) ) * ( 0.85 + 0.3 * tpG( 1.0 / 181.0 ) )');

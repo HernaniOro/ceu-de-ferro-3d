@@ -16,8 +16,8 @@ console.log('-- the marks on the ground lie on what is walked on (deckY) --');
   /* a flat ground at 50, a road along z = 0 (its ribbon 8 m half-wide and its shoulder to 9.2 m), a street along x = 500 in a town */
   const ctx = vm.createContext({ Math, Map, ROADH: .35, CITY: { plan: { street: 16 } }, clamp: (v, a, b) => Math.min(b, Math.max(a, v)),
     segDist(ax, az, bx, bz, x, z) { const ex = bx - ax, ez = bz - az, t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez))); return Math.hypot(x - ax - ex * t, z - az - ez * t); },
-    gndY: () => 50, hgt: () => 49.8, roadG: () => 50, roadEdge: (T, x, z) => Math.abs(z) - 9.2,
-    S: { T: { lanes: [[{ x: 500, z: 100 }, { x: 500, z: 400 }]] } } });
+    gndY: () => 50, hgt: () => 49.8, roadG: () => 50, roadEdge: () => { throw new Error('deckY asked roadEdge'); }, RN: { w: [8] }, RNE: 1.15,
+    S: { T: { routes: [[{ x: -1000, z: 0 }, { x: 1000, z: 0 }]], lanes: [[{ x: 500, z: 100 }, { x: 500, z: 400 }]] } } });   // map version 1: the road one of its routes
   vm.runInContext(src + '\n;globalThis.$ = s => eval(s);', ctx, { filename: 'deck.js' });
   const deckY = ctx.$('deckY');
   ok(Math.abs(deckY(100, 0) - 50.35) < 1e-9, 'on a road: its deck, ROADH over the ground (' + deckY(100, 0).toFixed(2) + ')');
@@ -28,6 +28,30 @@ console.log('-- the marks on the ground lie on what is walked on (deckY) --');
   ok(/y0 = Math\.max\(deckY\(x, z\), \(yf \+ yb\) \/ 2/.test(sc), 'the contact shadows under vehicles and soldiers lie on it');
   ok(/G = deckY, y0 = G\(x, z\)/.test(sc), 'the scorches of the explosions too');
   ok(/y0 = deckY\(c\.x, c\.z\)/.test(sc) && /P\.setY\(i, deckY\(c\.x \+ P\.getX\(i\)/.test(sc), 'and the strategic strike\'s craters, point by point');
+}
+
+console.log('-- deckY on a real map: the road\'s edge from its own grid, as roadEdge says it, at a fraction of the cost --');
+{
+  /* deckY is asked every frame for each contact shadow (up to CSHAD.max, 640): through roadEdge, which scans a cell of RN.cell m of the
+     network, it cost 20-odd us a call where the units gather (on the roads), and the frame rate fell from 50-odd to 10 (bartolomeu, Média) */
+  for (const mapv of [1, 11]) {
+    const C = H.load({ mapv, seed: 5 }), S = C.watch('ww2'); C.run(20);
+    C.$(cut('function meshH(', '\n') + '\nglobalThis.gndY = (x, z) => Math.max(S.T.WL, meshH(x, z));');
+    C.$(cut('const DECK = {', '\nfunction holeInit').replace('const DECK', 'globalThis.DECK').replace(/\nfunction (deckIdx|deckEdge|deckY)\(/g, ';\nglobalThis.$1 = function('));
+    const T = S.T, roadEdge = C.$('roadEdge'), deckEdge = C.$('deckEdge'), deckY = C.$('deckY'); deckY(T.x0, T.z0);
+    const P = []; let sd = 7; const r = () => (sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0) / 4294967296;
+    for (let i = 0; i < 3000; i++) P.push([T.x0 + r() * T.cx * T.N, T.z0 + r() * T.cz * T.N]);
+    for (const E of C.$('roadsOf')(T)) for (const q of E.p) for (let k = 0; k < 3; k++) P.push([q.x + (r() - .5) * 30, q.z + (r() - .5) * 30]);
+    let bad = 0, on = 0;
+    for (const [x, z] of P) { const a = roadEdge(T, x, z), b = deckEdge(T, x, z); if (a < 0) on++; if ((a < 0) !== (b < 0) || (a < 0 && Math.abs(a - b) > 1e-6)) bad++; }
+    ok(on > 50 && bad === 0, 'map version ' + mapv + ': on ' + P.length + ' points (' + on + ' on a ribbon) the grid gives roadEdge\'s answer (' + bad + ' differ)');
+    const Q = S.units.map(u => [u.x, u.z]).concat(S.men.map(m => [m.x, m.z])).concat(P.slice(-300)).slice(0, 640);
+    const t = f => { for (const [x, z] of Q) f(T, x, z); const t0 = process.hrtime.bigint(); for (let k = 0; k < 20; k++) for (const [x, z] of Q) f(T, x, z); return Number(process.hrtime.bigint() - t0); };
+    const ta = t(roadEdge), tb = t(deckEdge);
+    ok(tb * 3 < ta, 'map version ' + mapv + ': where the units are, a third of roadEdge\'s time or less (' + (ta / tb).toFixed(1) + 'x faster)');
+  }
+  const sc = cut('function deckY(', '\nfunction holeInit');
+  ok(!/roadEdge\(/.test(sc) && /deckEdge\(T, x, z\)/.test(sc), 'deckY reads the grid, not roadEdge');
 }
 
 console.log('-- the tree atlas: clear texels carry the foliage\'s colour --');

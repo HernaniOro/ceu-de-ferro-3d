@@ -76101,23 +76101,42 @@ const gndY = (x, z) => Math.max(S.T.WL, meshH(x, z));
 /* the top of what is walked on at x z as the scene draws it: the drawn ground (or a bridge's deck over it), a road's deck ROADH over its
    ground (roadRibbon; down over the ribbon's shoulder) or a town's street DECK.st over it (cityScene). Where the marks on the ground lie: the
    contact shadows, the scorches and the craters lay on the bare ground, 5 to 35 cm under the roads and streets, and vanished there (cf-texturas).
-   The streets by a grid of DECK.cell m made once a terrain */
-const DECK = { st: .3, cell: 64, T: null, g: null, w: 0 };
+   The streets and the roads' ribbons (each segment of the network, T.rix, with its class's drawn half-width RN.w * RNE) by a grid of
+   DECK.cell m made once a terrain: deckY is asked every frame for each contact shadow (up to CSHAD.max), and roadEdge, which scans a
+   cell of RN.cell m of the network, cost 6 us a call there, 4 ms a frame (cf-texturas: the frame rate fell with it); here a cell holds
+   the few segments within reach */
+const DECK = { st: .3, cell: 64, T: null, g: null, r: null, w: 0 };
 function deckIdx(T) {
-  const C = DECK.cell, g = new Map(), w = DECK.w = CITY.plan.street * .36;
-  for (const l of T.lanes || []) for (let k = 1; k < l.length; k++) {
-    const a = l[k - 1], b = l[k];
-    for (let i = Math.floor((Math.min(a.x, b.x) - w) / C); i <= Math.floor((Math.max(a.x, b.x) + w) / C); i++) for (let j = Math.floor((Math.min(a.z, b.z) - w) / C); j <= Math.floor((Math.max(a.z, b.z) + w) / C); j++) {
-      const key = i * 65536 + j; let c = g.get(key); if (!c) g.set(key, c = []); c.push(a.x, a.z, b.x, b.z);
+  const C = DECK.cell, g = new Map(), r = new Map(), w = DECK.w = CITY.plan.street * .36;
+  const lay = (m, ax, az, bx, bz, d, v) => {
+    for (let i = Math.floor((Math.min(ax, bx) - d) / C); i <= Math.floor((Math.max(ax, bx) + d) / C); i++) for (let j = Math.floor((Math.min(az, bz) - d) / C); j <= Math.floor((Math.max(az, bz) + d) / C); j++) {
+      const key = (i + 1024) * 2048 + j + 1024; let c = m.get(key); if (!c) m.set(key, c = []); c.push(ax, az, bx, bz); if (v !== undefined) c.push(v);
     }
-  }
-  DECK.T = T; DECK.g = g;
+  };
+  for (const l of T.lanes || []) for (let k = 1; k < l.length; k++) lay(g, l[k - 1].x, l[k - 1].z, l[k].x, l[k].z, w);
+  if (T.net && T.rix) {
+    const seen = new Set();
+    for (const l of T.rix.values()) for (let i = 0; i < l.length; i += 5) {
+      const k = l[i] + ',' + l[i + 1] + ',' + l[i + 2] + ',' + l[i + 3]; if (seen.has(k)) continue; seen.add(k);
+      const hw = RN.w[l[i + 4]] * RNE; lay(r, l[i], l[i + 1], l[i + 2], l[i + 3], hw + 1, hw);
+    }
+  } else if (!T.net) for (const q of T.routes || []) for (let i = 1; i < q.length; i++) lay(r, q[i - 1].x, q[i - 1].z, q[i].x, q[i].z, RN.w[0] * RNE + 1, RN.w[0] * RNE);   // map version 1: its two routes (routeDist)
+  DECK.T = T; DECK.g = g; DECK.r = !T.net || T.rix ? r : null;
+}
+const deckK = (x, z) => (Math.floor(x / DECK.cell) + 1024) * 2048 + Math.floor(z / DECK.cell) + 1024;   // a small integer key (cells within 65 km of 0): a Map hashes it fast
+/* how far inside a road's drawn edge x z lies (negative: on the ribbon), as roadEdge, from the grid; 1e9 off every road */
+function deckEdge(T, x, z) {
+  if (!DECK.r) return roadEdge(T, x, z);
+  const c = DECK.r.get(deckK(x, z)); let best = 1e9;
+  if (c) for (let i = 0; i < c.length; i += 5) { const d = segDist(c[i], c[i + 1], c[i + 2], c[i + 3], x, z) - c[i + 4]; if (d < best) best = d; }
+  return best;
 }
 function deckY(x, z) {
-  const T = S.T, g = Math.max(gndY(x, z), hgt(x, z)), e = roadEdge(T, x, z);
-  let y = e < 0 ? Math.max(g, roadG(T, x, z) + ROADH * clamp(-e, 0, 1)) : g;
+  const T = S.T, g = Math.max(gndY(x, z), hgt(x, z));
   if (DECK.T !== T) deckIdx(T);
-  const c = DECK.g.get(Math.floor(x / DECK.cell) * 65536 + Math.floor(z / DECK.cell));
+  const e = deckEdge(T, x, z);
+  let y = e < 0 ? Math.max(g, roadG(T, x, z) + ROADH * clamp(-e, 0, 1)) : g;
+  const c = DECK.g.get(deckK(x, z));
   if (c) for (let i = 0; i < c.length; i += 4) if (segDist(c[i], c[i + 1], c[i + 2], c[i + 3], x, z) < DECK.w) { y = Math.max(y, gndY(x, z) + DECK.st); break; }
   return y;
 }

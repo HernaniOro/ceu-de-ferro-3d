@@ -63,8 +63,30 @@ console.log('-- the eye: a smooth tremor --');
   const T = tremor(); T.S.t = 1; T.S.shake = .8; T.$('xShakeCam')({}, null); ok(T.rot.x !== 0, 'what the rest leave in S.shake (a crash, a hit) shakes the same way');
   /* smooth: two frames 1/60 s apart turn the eye by close amounts, where the old random jump did not */
   const s = tremor(); s.$('XSH').tr = 1; const at = t => { s.rot.x = 0; s.S.t = t; s.$('xShakeCam')({}, null); return s.rot.x; };
-  let jump = 0, amp = 0; for (let i = 0; i < 120; i++) { const a = at(i / 60), b = at((i + 1) / 60); jump = Math.max(jump, Math.abs(b - a)); amp = Math.max(amp, Math.abs(a)); }
+  const seq = []; for (let i = 0; i <= 120; i++) seq.push(at(i / 60));
+  let jump = 0, amp = 0; for (let i = 0; i < 120; i++) { jump = Math.max(jump, Math.abs(seq[i + 1] - seq[i])); amp = Math.max(amp, Math.abs(seq[i])); }
   ok(jump < amp * .9, 'smooth from frame to frame (largest step ' + jump.toFixed(4) + ' against ' + amp.toFixed(4) + ' at most)');
+}
+
+console.log('-- a lost context: nothing grows without end --');
+{
+  /* a scene whose grass does not set its wind again each frame (vegFrame returns at once without its vegetation): the gust is a bounded
+     multiple of the wind that is there (XSH.gust, 3: at most 4 x), whatever the frames, paused or not, and it goes back to it after */
+  const T = tremor(); T.$('xShakeAdd')(0, 2, 5, 150);
+  let top = 0;
+  for (let i = 0; i < 600; i++) { if (i < 300) T.S.t += 1 / 60; T.$('xShakeFrame')(i < 300 ? 1 / 60 : 0); top = Math.max(top, T.VU.uWind.value); }   // the last 300: paused
+  ok(Number.isFinite(top) && top > 1 && top <= 1 + T.$('XSH').gust + 1e-9, 'with nobody setting the wind again it stays bounded, paused too (at most x' + top.toFixed(2) + ')');
+  for (let i = 0; i < 300; i++) { T.S.t += 1 / 60; T.$('xShakeFrame')(1 / 60); }
+  ok(Math.abs(T.VU.uWind.value - 1) < 1e-9, 'and comes back to the wind it had once the gust has passed (' + T.VU.uWind.value.toFixed(3) + ')');
+  /* the grass's own wind changes (vegFrame each frame): the gust follows the new one */
+  const G = tremor(); G.$('xShakeAdd')(0, 2, 5, 150); G.S.t = .1; G.$('xShakeFrame')(1 / 60);
+  G.VU.uWind.value = 2; G.S.t += 1 / 60; G.$('xShakeFrame')(1 / 60); const w2 = G.VU.uWind.value;
+  ok(w2 > 2 && w2 <= 2 * (1 + G.$('XSH').gust), 'over a wind the grass set again it gusts from that one (' + w2.toFixed(2) + ')');
+  /* paused: the battle's clock stands, and the chase camera adds to its last place (cp += ...): the tremor must not be added again and again */
+  const P = tremor(); P.$('XSH').tr = 1; P.S.t = 3;
+  P.$('xShakeCam')({}, null); const once = { ...P.cam.position };
+  for (let i = 0; i < 100; i++) P.$('xShakeCam')({}, null);
+  ok(P.cam.position.x === once.x && P.cam.position.y === once.y && P.cam.position.z === once.z, 'paused, the eye is shaken once, not once a frame (' + once.x.toFixed(3) + ' m)');
 }
 
 console.log('-- the wiring: every burst the view draws queues its tremor, once --');

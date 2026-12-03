@@ -74703,7 +74703,7 @@ const XV = 'attribute float size; attribute float sd; attribute vec4 pc; attribu
   ' float an = (1.0 - step(1.5, sd)) * (fract(sd * 7.31) * 6.2832 + uT * (fract(sd * 3.7) - 0.5) * 0.8); vRot = vec2(cos(an), sin(an));' +
   ' vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz; vec3 dv = normalize(wp - cameraPosition); vWy = wp.y - gh; vHalf = 0.5 * size * min(1.0, gl_PointSize / max(ps, 0.001)) * sqrt(max(0.0, 1.0 - dv.y * dv.y)) + 0.001;' +
   ' vNear = smoothstep(0.5, 0.5 + size * 0.7, -mv.z); gl_Position = projectionMatrix * mv;' +
-  ' if (vNear < 0.01 || pc.a < 0.004) { gl_PointSize = 0.0; gl_Position = vec4(2.0, 2.0, 2.0, 1.0); } }';   // a puff the eye is inside, or spent, is drawn not at all (it filled the screen for nothing)
+  ' if (vNear < 0.01 || pc.a < 0.004) { gl_PointSize = 1.0; gl_Position = vec4(2.0, 2.0, 2.0, 1.0); } }';   // a puff the eye is inside, or spent, is drawn not at all (it filled the screen for nothing)
 /* the fire's sprites (sd 2 and up, xFrame) are flames: narrow at the top, hot at the foot, their edge torn by the noise; the rest round.
    the smoke and the dust (cf-explosoes 2): a puff of the flipbook (xAtlas: one of 4 shapes, its age crossfading 4 stages from a tight ball to
    a torn wisp), turned by its seed and slowly spinning, lit by the sun through the puff's own normals (sunK of it; the old light from above at
@@ -74798,7 +74798,7 @@ function xInit() {
   for (let i = 0; i < XFX.shells; i++) {
     const m = new THREE.Mesh(sg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { a: { value: 0 } },
       vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
-      fragmentShader: 'varying vec3 vN; varying vec3 vV; uniform float a; void main(){ float c = abs(dot(normalize(vN), normalize(vV))); float f = pow(1.0 - c, 6.0) * smoothstep(0.0, 0.08, c); gl_FragColor = vec4(vec3(1.0, 0.95, 0.85), f * a); }' }));
+      fragmentShader: 'varying vec3 vN; varying vec3 vV; uniform float a; void main(){ float c = min(abs(dot(normalize(vN), normalize(vV))), 1.0); float f = pow(1.0 - c, 6.0) * smoothstep(0.0, 0.08, c); gl_FragColor = vec4(vec3(1.0, 0.95, 0.85), f * a); }' }));
     m.visible = false; m.renderOrder = 4; m.userData = { t: 1, T: 1, r: 0, k: 0 }; g.add(m); XFX.H.push(m);
   }
   XFX.K = []; const tex = xTex(), idx = [];
@@ -75128,7 +75128,7 @@ function xFrame2(dt) {
    close by (kick). "Reduzir movimento" leaves a quarter of it. What stays of
    S.shake (a crash, a hit, the nuke) shakes the same way. The grass bows with the blast's gust (gust: the wind's strength over the vegetation) */
 var XSH = { on: 1, k: .55, r0: 35, p: .7, fall: 12, f0: 60, max: 1.4, tau: [.35, 1.6], hz: [12, 4.5], rot: [.032, .032, .02], mv: .22, inV: .45, kick: [.35, .02], gust: 3,
-  q: [], tr: 0, f: 14, kv: null, kt: -9, g: 0 };
+  q: [], tr: 0, f: 14, kv: null, kt: -9, g: 0, wB: 0, wSet: NaN, cT: -1 };
 function xShakeAdd(x, y, z, r) {
   if (!XSH.on || !S || !S.ear) return;
   const d = Math.hypot(x - S.ear.x, y - S.ear.y, z - S.ear.z), a = Math.min(XSH.max, XSH.k * Math.pow(r / XSH.r0, XSH.p) * Math.exp(-d / (r * XSH.fall + XSH.f0)) * 1.8);
@@ -75148,11 +75148,14 @@ function xShakeFrame(dt) {
     if (e.d < e.r * 4 && camera) { const L = e.d || 1; H.kv = { x: (S.ear.x - e.x) / L, y: (S.ear.y - e.y) / L, z: (S.ear.z - e.z) / L, a: Math.min(1, a) }; H.kt = S.t; }
   }
   if (dt > 0) { H.tr = Math.max(0, H.tr - dt * (H.tr / (H.tau1 || .5) + .05)); H.g = Math.max(0, H.g - dt * .9); }
-  if (H.g > 0 && typeof VU === 'object' && VU.uWind) VU.uWind.value *= 1 + H.g * H.gust * (reduced ? .3 : 1);
+  /* the gust over the wind the grass has this frame: vegFrame sets it again each frame, but not in a scene without its vegetation nor always
+     before this, and multiplying what is there (*=) grew it without end there (Infinity then NaN in every swaying vertex: a lost context) */
+  if (typeof VU === 'object' && VU.uWind) { const w = VU.uWind; if (w.value !== H.wSet) H.wB = w.value; w.value = H.wSet = H.wB * (1 + H.g * H.gust * (reduced ? .3 : 1)); }
 }
 /* the eye's shake, after it is placed: tr the stronger of the bursts' tremor and what the rest left in S.shake */
 function xShakeCam(p, seat) {
-  const H = XSH; if (!H || !H.on || !S) return;
+  const H = XSH; if (!H || !H.on || !S || S.t === H.cT) return;   // once per moment of the battle: paused, the chase camera (cp += ...) would gather it
+  H.cT = S.t;
   const cf = reduced ? .25 : 1, tr = Math.min(1.5, Math.max(H.tr, S.shake || 0));
   const kt = S.t - H.kt, kick = H.kv && kt < .35 ? H.kv.a * Math.exp(-kt * 14) * Math.min(1, kt * 60) : 0;
   if (tr < .002 && kick <= 0) return;

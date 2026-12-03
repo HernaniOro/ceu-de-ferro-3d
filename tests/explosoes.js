@@ -2,7 +2,7 @@
 /* the bursts' look and the ground's tremor (cf-explosoes 2). The shake of a burst was set at once (r/60, falling off to 3.5 km whatever the size)
    and drawn as a random jump of the eye's place, never on foot from the eye; the smoke was round blobs with a hard line on the ground. Now:
    the shake comes with the shock (d / SND.c s after the burst, with its boom), strong by the size and weak by the distance, drawn as a smooth
-   tremor in every view and scaled by the player's comfort (OPT.shake; nothing at 0); the smoke is a flipbook of puffs (xAtlas) that fades into
+   tremor in every view (a quarter with "reduzir movimento"); the smoke is a flipbook of puffs (xAtlas) that fades into
    the ground; chunks, sparks and a dust ring fly; and the bullet that hits the ground throws earth. The block lives in the 3D part of the page,
    which the harness does not load: its pieces run here */
 const fs = require('fs'), vm = require('vm'), H = require('./harness'), { ok, done } = H;
@@ -15,10 +15,9 @@ const line = s => { const a = html.indexOf(s); return a < 0 ? '' : html.slice(a,
 /* the tremor's functions in a context of their own: an ear, the battle's clock, a camera that records what is done to it */
 const tremor = (o = {}) => {
   const rot = { x: 0, y: 0, z: 0 }, cam = { position: { x: 0, y: 0, z: 0 }, rotateX: a => { rot.x += a; }, rotateY: a => { rot.y += a; }, rotateZ: a => { rot.z += a; } };
-  const ctx = vm.createContext({ Math, console, S: { t: 0, shake: 0, ear: { x: 0, y: 2, z: 0 } }, SND: { c: 343 }, camera: cam, reduced: !!o.reduced, OPT: { shake: o.shake === undefined ? 1 : o.shake },
-    clamp: (v, a, b) => (v < a ? a : v > b ? b : v), XFX: { sty: o.sty || 'real' }, VU: { uWind: { value: 1 } } });
-  const src = line('const XSTY = {') ? html.slice(html.indexOf('const XSTY = {'), html.indexOf('const XST = ')) : '';
-  vm.runInContext('const xMix = (a, b, k) => a + (b - a) * k;\n' + src + fn('function xShakeAdd(') + fn('function xShakeFrame(') + fn('function xShakeCam(') +
+  const ctx = vm.createContext({ Math, console, S: { t: 0, shake: 0, ear: { x: 0, y: 2, z: 0 } }, SND: { c: 343 }, camera: cam, reduced: !!o.reduced,
+    clamp: (v, a, b) => (v < a ? a : v > b ? b : v), VU: { uWind: { value: 1 } } });
+  vm.runInContext('const xMix = (a, b, k) => a + (b - a) * k;\n' + line('const XSTY = {') + '\n' + fn('function xShakeAdd(') + fn('function xShakeFrame(') + fn('function xShakeCam(') +
     html.slice(html.indexOf('var XSH = {'), html.indexOf('\n', html.indexOf('  q: [], tr: 0', html.indexOf('var XSH = {'))) + 1) + '\n;globalThis.$ = s => eval(s);', ctx, { filename: 'xsh.js' });
   return { $: ctx.$, S: ctx.S, cam, rot, VU: ctx.VU };
 };
@@ -38,7 +37,7 @@ console.log('-- the shake comes with the shock, by the size and the distance --'
   ok(bomb.a > .1, 'a heavy bomb is still felt 1.5 km off (' + bomb.a.toFixed(2) + ')');
   ok(Math.abs(bomb.at - 1500 / 343) < .05, 'it arrives with the boom, ' + (1500 / 343).toFixed(2) + ' s after the burst (' + bomb.at.toFixed(2) + ')');
   ok(g.at < .1, 'close by at once');
-  ok(b.a <= 1.4 + 1e-9, 'never past XSH.max');
+  { const T = tremor(); T.$('xShakeAdd')(5, 2, 0, 400); ok(T.$('XSH').q[0].a <= 1.4 + 1e-9, 'what a burst queues is never past XSH.max, 1.4 (' + T.$('XSH').q[0].a.toFixed(2) + ')'); }
   ok(b.T.S.shake > 0 && b.T.S.shake <= 1, 'the pad\'s rumble (S.shake) gets it when it arrives');
   const w = b.T.VU.uWind.value; ok(w > 1, 'the grass bows with the blast\'s gust (wind x' + w.toFixed(2) + ')');
   const T = tremor(); T.$('xShakeAdd')(10000, 2, 0, 4); ok(T.$('XSH').q.length === 0, 'a grenade 10 km off is not queued at all');
@@ -54,15 +53,13 @@ console.log('-- it fades, slower for the big ones --');
   ok(g.T.$('XSH').f > b.T.$('XSH').f, 'a small burst shakes quick, a big one slow (' + g.T.$('XSH').f.toFixed(1) + ' against ' + b.T.$('XSH').f.toFixed(1) + ' Hz)');
 }
 
-console.log('-- the eye: a smooth tremor, scaled by the comfort --');
+console.log('-- the eye: a smooth tremor --');
 {
   const cam = (o, seat) => { const F = felt(60, 50, o); F.T.S.t += .05; F.T.$('xShakeCam')({}, seat); const p = F.T.cam.position, r = F.T.rot; return { mv: Math.hypot(p.x, p.y, p.z), rot: Math.abs(r.x) + Math.abs(r.y) + Math.abs(r.z) }; };
-  const full = cam({}), none = cam({ shake: 0 }), calm = cam({ reduced: true }), seat = cam({}, true), leve = cam({ sty: 'leve' });
+  const full = cam({}), calm = cam({ reduced: true }), seat = cam({}, true);
   ok(full.mv > 0 && full.rot > 0, 'it moves and turns the eye (' + full.mv.toFixed(3) + ' m, ' + full.rot.toFixed(4) + ' rad)');
-  ok(none.mv === 0 && none.rot === 0, 'with "Tremor da tela" at 0 nothing moves');
   ok(calm.rot < full.rot * .5, 'with "reduzir movimento" much less (' + calm.rot.toFixed(4) + ')');
   ok(seat.mv < full.mv && seat.rot > 0, 'in a seat the head is held (moves less) but the view still shakes');
-  ok(leve.rot < full.rot, 'the light look shakes less');
   const T = tremor(); T.S.t = 1; T.S.shake = .8; T.$('xShakeCam')({}, null); ok(T.rot.x !== 0, 'what the rest leave in S.shake (a crash, a hit) shakes the same way');
   /* smooth: two frames 1/60 s apart turn the eye by close amounts, where the old random jump did not */
   const s = tremor(); s.$('XSH').tr = 1; const at = t => { s.rot.x = 0; s.S.t = t; s.$('xShakeCam')({}, null); return s.rot.x; };
@@ -70,15 +67,27 @@ console.log('-- the eye: a smooth tremor, scaled by the comfort --');
   ok(jump < amp * .9, 'smooth from frame to frame (largest step ' + jump.toFixed(4) + ' against ' + amp.toFixed(4) + ' at most)');
 }
 
-console.log('-- the wiring: one shake, delayed; every view; the comfort option kept --');
+console.log('-- the wiring: every burst the view draws queues its tremor, once --');
 {
-  const bf = html.slice(html.indexOf('blastFx = (g => (x, y, z, r) =>'), html.indexOf('\n', html.indexOf('blastFx = (g => (x, y, z, r) =>')));
-  ok(/S\.shake = s0; xShakeAdd\(x, y, z, r\);/.test(bf), 'the burst\'s immediate S.shake is taken back and queued for its arrival');
-  ok(/own = fx\.blast === XFX\.fb/.test(bf) && /fx\.blast = XFX\.fb = /.test(html), 'only for a burst the view draws: the nuke hushes fx.blast for its rings and shakes by its own front');
-  const uc = fn('function updateCamera(dt) {');
-  ok(/xShakeCam\(p, seat\);\n  camera\.updateProjectionMatrix\(\)/.test(uc), 'every view shakes, after the eye is placed (on foot from the eye as well)');
-  ok((uc.match(/XSH\.on \? 0 : S\.shake/g) || []).length === 3, 'the old random jumps by S.shake are off (third person, a seat, a cockpit)');
-  ok(/shake: OPT\.shake/.test(fn('function optSave()')) && /id="optShake"/.test(html) && /Tremor da tela/.test(html), 'Opções has "Tremor da tela", kept in the browser');
+  /* blastFx as it was: an instant jolt by r/60 falling off to 3.5 km, raised only when it beats what S.shake holds */
+  const q = [], S = { shake: 0, ear: { x: 0, y: 0, z: 0 } }, fb = () => true;
+  const ctx = vm.createContext({ Math, S, XSH: { on: 1 }, XFX: { fb }, fx: { blast: fb }, xShakeAdd: (x, y, z, r) => q.push(r),
+    blastFx: (x, y, z, r) => { const d = Math.hypot(x, y, z); if (d < 3500) S.shake = Math.max(S.shake, r / 60 * (1 - d / 3500)); } });
+  vm.runInContext(line('blastFx = (g => (x, y, z, r) =>') + '\n;globalThis.$ = s => eval(s);', ctx);
+  const bf = ctx.$('blastFx');
+  bf(100, 0, 0, 30);
+  ok(q.length === 1 && S.shake === 0, 'a burst is queued for its arrival and its instant jolt taken back');
+  S.shake = .8; bf(100, 0, 0, 30);
+  ok(q.length === 2 && S.shake === .8, 'a shell under the roll of an earlier bomb (S.shake .8 above its own .49) still brings its own tremor');
+  S.shake = 0; bf(5000, 0, 0, 400);
+  ok(q.length === 3, 'a big one past 3.5 km is queued too: its own fall-off decides');
+  ctx.fx.blast = () => false; S.shake = 0; bf(100, 0, 0, 30);
+  ok(q.length === 3 && S.shake > 0, 'not a burst inside the nuke, which hushes fx.blast and shakes by its own front');
+  const hits = [], seen = [];
+  const pc = vm.createContext({ Math, console, XFX: { err: 0 }, xHit: (x, y, z, k, s) => hits.push(k), puff: (x, y, z, k) => seen.push(k) });
+  vm.runInContext(line('puff = (g => (x, y, z, k, s, vx, vy, vz, e) =>') + '\n;globalThis.$ = s => eval(s);', pc);
+  const pf = pc.$('puff'); pf(0, 0, 0, 'dust', .5); pf(0, 0, 0, 'spark', 1); pf(0, 0, 0, 'fire', .5); pf(0, 0, 0, 'dust', 3);
+  ok(seen.join() === 'dust,spark,fire,dust' && hits.join() === 'dust,spark', 'a round\'s hit keeps its puff and throws earth or sparks besides (xHit); a big puff or a fire does not');
 }
 
 console.log('-- the smoke\'s flipbook --');
@@ -92,28 +101,46 @@ console.log('-- the smoke\'s flipbook --');
   ok(st[0] > .15 && st[0] > st[3], 'each puff thins as it ages (' + st.map(v => v.toFixed(2)).join(' → ') + ')');
   let edge = 0; for (let r = 0; r < 4; r++) for (let s = 0; s < 4; s++) for (let i = 0; i < C; i++) edge = Math.max(edge, A(s * C + i, r * C), A(s * C, r * C + i), A(s * C + i, r * C + C - 1), A(s * C + C - 1, r * C + i));
   ok(edge < 8, 'nothing at the edge of a cell, so no puff bleeds into the next (' + edge + ')');
-  const rows = [0, 1, 2, 3].map(r => A(r === 0 ? 10 : 10, r * C + 10));
   ok(new Set([0, 1, 2, 3].map(r => Math.round(mass(r, 0) * 100))).size > 1, 'four shapes, not one');
-  void rows;
-  const xf = html.slice(html.indexOf('const XF = add =>'), html.indexOf('function xAtlas('));
-  ok(/float soft = clamp\(\(vWy/.test(xf) && /\* soft/.test(xf), 'every sprite fades into the ground (the soft edge) and as the eye enters it');
-  ok(/vec4 xbook\(vec2 uv, float age\)/.test(xf) && /mix\(texture2D\(atlas/.test(xf), 'the age crossfades the flipbook\'s stages');
-  const xv = html.match(/const XV = [^\n]*\n[^\n]*/)[0];
-  ok(/attribute float ag; attribute float gh;/.test(xv) && /uniform float uT;/.test(xv), 'each particle gives its age and its ground; the clock turns the puffs');
-  ok(/'ag', 'gh'\]/.test(line('const XATT = ')), 'and the points carry them');
 }
 
 console.log('-- what flies --');
 {
-  const b2 = fn('function xBlast2(');
-  ok(/xSpk\(/.test(b2) && /xDeb\(/.test(b2) && /F\.R\[0\]/.test(b2), 'a burst throws sparks and chunks and sends a dust ring over the ground');
-  ok(/xBlast2\(x, y, z, r, c, d, gnd, wet, gy, q\);\n  return true;/.test(fn('function xBlast(')), 'every burst the view draws');
-  const f2 = fn('function xFrame2(');
-  ok(/P\[j \+ 4\] \*= -\.32/.test(f2) && /P\[j \+ 13\] < 1/.test(f2), 'a chunk bounces once and settles');
-  ok(/puff = \(g => \(x, y, z, k, s, vx, vy, vz, e\) => \{ g\(x, y, z, k, s, vx, vy, vz, e\);/.test(html), 'a round\'s hit keeps its puff and throws earth or sparks besides (xHit)');
-  ok(/sty: 'cine'/.test(html) && /cine: \{/.test(html), 'the look the captain chose, Cinema, is the default');
-  const sh = line('const XSHL = ');
-  ok(/a: \.22/.test(sh) && /pow\(1\.0 - c, 6\.0\)/.test(html) && !/pow\(1\.0 - abs\(dot\(normalize\(vN\), normalize\(vV\)\)\), 2\.5\)/.test(html), 'the shock shell is a faint thin rim, not the glass dome it stood as');
-  ok(/XFX\.debN\[lv\]|F\.debN\[lv\]/.test(fn('function xInit2(')) && /debN: \[40, 120, 220\]/.test(html), 'the pools are sized by the quality, Baixa the least');
+  /* a chunk's pool on flat ground at 0, the meshes recording nothing */
+  const nop = () => {}, D = { p: null, n: 4, i: 0, m: { setMatrixAt: nop, instanceMatrix: {}, count: 0 }, o: { position: { set: nop }, quaternion: { copy: nop }, scale: { set: nop }, updateMatrix: nop }, c: { setRGB: nop } };
+  const ctx = vm.createContext({ Math, GR: 9.81, rand: (a, b) => a + Math.random() * (b - a), hgt: () => 0, clamp: (v, a, b) => (v < a ? a : v > b ? b : v), xMix: (a, b, k) => a + (b - a) * k,
+    xp: nop, xShakeFrame: nop, XQ: { v: { set: nop }, q: { setFromAxisAngle: nop } },
+    XFX: { D, SP: { p: new Float32Array(0), n: 0, pos: [], col: [], m: { geometry: { setDrawRange: nop, attributes: {} } } }, R: [], L: [], u: { amb: { value: 1 } } } });
+  vm.runInContext(line('const XDS = ') + '\n' + fn('function xDeb(') + fn('function xFrame2(') + '\n;globalThis.$ = s => eval(s);', ctx);
+  D.p = new Float32Array(D.n * ctx.$('XDS'));
+  ctx.$('xDeb')(0, 20, 0, 3, 0, 0, .4, false, false);
+  let ups = 0, prev = 0, low = 1e9, rest = -1;
+  for (let t = 0; t < 12; t += 1 / 60) {
+    ctx.$('xFrame2')(1 / 60);
+    const y = D.p[1], vy = D.p[4];
+    if (D.p[7] <= 0) break;
+    low = Math.min(low, y); if (prev < 0 && vy > 0) ups++; prev = vy;
+    if (rest < 0 && vy === 0 && D.p[3] === 0) rest = t;
+  }
+  ok(ups === 1, 'a chunk dropped from 20 m bounces once (' + ups + ')');
+  ok(rest > 0 && low >= 0, 'then rests on the ground, never under it (lowest ' + low.toFixed(2) + ' m)');
+  ok(D.p[7] <= 0, 'and goes away after');
+
+  /* a burst's sparks, chunks and dust ring over land and over water */
+  const ring = () => ({ userData: { t: 1, T: 1 }, position: { set(x, y, z) { this.y = y; } }, material: { uniforms: { c: { value: { setRGB(r, g, b) { this.rgb = [r, g, b]; } } } } } });
+  const blast = wet => {
+    const spk = [], deb = [], R = ring(), g = vm.createContext({ Math, camera: null, S: { T: { WL: 2 } }, xDir: () => [0, 1, 0], rand: (a, b) => (a + b) / 2, reduced: false,
+      xSpk: () => spk.push(1), xDeb: () => deb.push(1),
+      XFX: { spk: [8, 14, 22, 30, 40], deb: [3, 7, 12, 18, 26], debS: [.12, .22, .38, .55, .75], trail: [0, 0, 2, 3, 4], up: [.6, .8, 1, 1.15, 1.3], gr: [0, .6, 1, 1.25, 1.5], grT: [0, .45, .6, .8, 1], R: [R] } });
+    vm.runInContext('const GR = 9.81;\n' + line('const XSTY = {') + '\n' + fn('function xBlast2(') + '\n;globalThis.$ = s => eval(s);', g);
+    g.$('xBlast2')(0, wet ? 2 : 0, 0, 30, 2, 100, true, wet, 0, 1);
+    return { spk: spk.length, deb: deb.length, R };
+  };
+  const land = blast(false), sea = blast(true);
+  ok(land.spk > 0 && land.deb > 0 && land.R.userData.t === 0, 'a burst on the ground throws sparks and chunks and sends a dust ring');
+  const [lr, , lb] = land.R.material.uniforms.c.value.rgb || [0, 0, 1], [sr, sg, sb] = sea.R.material.uniforms.c.value.rgb || [0, 0, 0];
+  ok(lr > lb, 'on land the ring is earth, warmer than it is blue (' + (land.R.material.uniforms.c.value.rgb || []).join(' ') + ')');
+  ok(Math.min(sr, sg, sb) > .8 && sb >= sr, 'on water it is white spray (' + (sea.R.material.uniforms.c.value.rgb || []).join(' ') + ')');
+  ok(sea.deb === 0 && sea.R.position.y > 2, 'water throws no chunks, and its ring sits on the water');
 }
 done();

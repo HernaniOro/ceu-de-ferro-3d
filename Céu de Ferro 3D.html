@@ -70916,13 +70916,12 @@ $('#btnSound').addEventListener('click', () => sndSet(!A.on));
    match is always a room on the server (launch: net), so the world goes on behind it; before, setPause gave up online and P and Esc showed
    nothing. Meanwhile the keys and the mouse are the menu's.
    OPT: the player's own settings, kept in this browser (OPT.key): sens, the mouse's sensitivity (x over the view's camSt.sens); vol, the
-   volume (0..1, the master's .6 at 1); snd, the sound on (A.on; it was not kept); shake, the screen's tremor under bursts (0..1, XSH; its
-   own "reduzir movimento" quarter still applies). The options box (#optBox: these, and the graphics'
+   volume (0..1, the master's .6 at 1); snd, the sound on (A.on; it was not kept). The options box (#optBox: these, and the graphics'
    quality, which was hidden in Partida) is one element, shown by the hangar's Opções chip and in the pause menu */
-const OPT = { key: 'ceu-de-ferro-3d-opcoes', sens: 1, vol: 1, snd: true, shake: 1, lim: [.25, 3] };
-try { const o = JSON.parse(localStorage.getItem(OPT.key) || '{}'); if (o.sens > 0) OPT.sens = clamp(+o.sens, OPT.lim[0], OPT.lim[1]); if (o.vol >= 0) OPT.vol = clamp(+o.vol, 0, 1); if (o.snd === false) OPT.snd = false; if (o.shake >= 0) OPT.shake = clamp(+o.shake, 0, 1); } catch (e) {}
+const OPT = { key: 'ceu-de-ferro-3d-opcoes', sens: 1, vol: 1, snd: true, lim: [.25, 3] };
+try { const o = JSON.parse(localStorage.getItem(OPT.key) || '{}'); if (o.sens > 0) OPT.sens = clamp(+o.sens, OPT.lim[0], OPT.lim[1]); if (o.vol >= 0) OPT.vol = clamp(+o.vol, 0, 1); if (o.snd === false) OPT.snd = false; } catch (e) {}
 A.on = OPT.snd; A.vol = OPT.vol;
-function optSave() { try { localStorage.setItem(OPT.key, JSON.stringify({ sens: OPT.sens, vol: OPT.vol, snd: OPT.snd, shake: OPT.shake })); } catch (e) {} }
+function optSave() { try { localStorage.setItem(OPT.key, JSON.stringify({ sens: OPT.sens, vol: OPT.vol, snd: OPT.snd })); } catch (e) {} }
 function sndSet(on) {
   A.on = OPT.snd = !!on; optSave(); optSync();
   if (A.ctx) A.master.gain.value = sndGain(); else if (A.on && playMode === 'play') audioInit();
@@ -70931,7 +70930,6 @@ const optBox = (() => {
   const b = document.createElement('div'); b.className = 'opt'; b.id = 'optBox';
   b.innerHTML = '<p class="hg-setl">Mouse</p><label class="opt-r"><span>Sensibilidade</span><input type="range" id="optSens" min="' + OPT.lim[0] + '" max="' + OPT.lim[1] + '" step="0.05"><output id="optSensV"></output></label>'
     + '<p class="hg-setl">Som</p><label class="opt-c"><input type="checkbox" id="optSnd"><span>Som ligado</span></label><label class="opt-r"><span>Volume</span><input type="range" id="optVol" min="0" max="100" step="5"><output id="optVolV"></output></label>'
-    + '<p class="hg-setl">Conforto</p><label class="opt-r"><span>Tremor da tela</span><input type="range" id="optShake" min="0" max="100" step="5"><output id="optShakeV"></output></label>'
     + '<p class="hg-setl">Gráficos</p><p class="opt-n" id="optGfxN"></p>';
   return b;
 })();
@@ -70940,14 +70938,12 @@ function optSync() {
   optBox.querySelector('#optSens').value = OPT.sens; optBox.querySelector('#optSensV').textContent = n2(OPT.sens) + '×';
   optBox.querySelector('#optVol').value = Math.round(OPT.vol * 100); optBox.querySelector('#optVolV').textContent = Math.round(OPT.vol * 100) + '%';
   optBox.querySelector('#optVol').disabled = !A.on; optBox.querySelector('#optSnd').checked = A.on;
-  optBox.querySelector('#optShake').value = Math.round(OPT.shake * 100); optBox.querySelector('#optShakeV').textContent = OPT.shake > 0 ? Math.round(OPT.shake * 100) + '%' : 'sem tremor';
   $('#btnSound').textContent = A.on ? 'Som ligado' : 'Som desligado';
   optBox.querySelector('#optGfxN').textContent = playMode === 'play' ? 'A qualidade escolhida vale a partir da próxima partida.' : 'Placa de vídeo integrada: baixa. Placa dedicada: alta.';
 }
 optBox.querySelector('#optSens').addEventListener('input', e => { OPT.sens = clamp(+e.target.value || 1, OPT.lim[0], OPT.lim[1]); optSave(); optSync(); });
 optBox.querySelector('#optVol').addEventListener('input', e => { A.vol = OPT.vol = clamp((+e.target.value || 0) / 100, 0, 1); optSave(); optSync(); if (A.ctx) A.master.gain.value = sndGain(); });
 optBox.querySelector('#optSnd').addEventListener('change', e => sndSet(e.target.checked));
-optBox.querySelector('#optShake').addEventListener('input', e => { OPT.shake = clamp((+e.target.value || 0) / 100, 0, 1); optSave(); optSync(); });
 $('#optHome').append(optBox); optSync();
 /* the hangar's Opções panel, as the Controles one: its chip, its button, Esc */
 function optPanel(v) {
@@ -74683,17 +74679,12 @@ const XFX = {
      flipbook (4 shapes x 4 ages, its side in px by quality) with the normals the sun lights; trail, how many of a burst's chunks trail smoke */
   deb: [3, 7, 12, 18, 26], debS: [.12, .22, .38, .55, .75], debN: [40, 120, 220], spk: [8, 14, 22, 30, 40], spkN: [60, 160, 300],
   gr: [0, .6, 1, 1.25, 1.5], grT: [0, .45, .6, .8, 1], grN: 6, atlas: [256, 512, 512], trail: [0, 0, 2, 3, 4],
-  sty: 'cine', sc: null, S: null, lv: -1, t: 0, i: 0, p: null, err: 0
+  sc: null, S: null, lv: -1, t: 0, i: 0, p: null, err: 0
 };
-/* the look's direction (cf-explosoes 2), every count and time above scaled by it: fire (the fireball's size and count) and fireL (how long it
+/* the look's direction (cf-explosoes 2), Cinema, the captain's choice (2026-12-02, on the board of the three), every count and time above scaled by it: fire (the fireball's size and count) and fireL (how long it
    burns before the smoke takes over), smoke and smL (the column's count and how long it lingers), debris, spark, flash (the light), veil (a
-   white flash over the screen for a burst close by, 0 none), shake (the ground's tremor), ring (the dust front). The captain chose cine
-   (2026-12-02, on the board of the three); real and leve stay for a later choice */
-const XSTY = {
-  cine: { fire: 1.35, fireL: 1.2, smoke: 1.3, smL: 1.5, debris: 1.6, spark: 1.6, flash: 1.5, veil: .4, shake: 1.5, ring: 1.25 },
-  real: { fire: 1, fireL: .85, smoke: 1.15, smL: 1.35, debris: 1, spark: 1, flash: 1, veil: .18, shake: 1, ring: 1 },
-  leve: { fire: .9, fireL: .9, smoke: .8, smL: .9, debris: .4, spark: .6, flash: .8, veil: 0, shake: .7, ring: .7 } };
-const xSty = () => XSTY[XFX.sty] || XSTY.real;
+   white flash over the screen for a burst close by, 0 none), shake (the ground's tremor), ring (the dust front) */
+const XSTY = { fire: 1.35, fireL: 1.2, smoke: 1.3, smL: 1.5, debris: 1.6, spark: 1.6, flash: 1.5, veil: .4, shake: 1.5, ring: 1.25 };
 /* the shock shell (cf-explosoes 2): only its rim, thin (pow 6) and faint (a), gone in T[0] + T[1] x class s; it stood as a glass dome */
 const XSHL = { a: .22, T: [.22, .05] };
 const XST = 17;   // a particle's floats: x y z, vx vy vz, t, L, s0 s1 (its size from and to), k (its kind), g (gravity; < 0 rises), dr (drag), w (wind), gy (it dies under), sd, gh (the ground under its birth, for the soft edge)
@@ -74832,7 +74823,7 @@ function xBlast(x, y, z, r) {
   if (gnd && !wet && (c >= 3 || d < F.mfar)) xMark(x, z, r, c);
   if (c >= 3 && gnd) xMush(x, wet ? S.T.WL : gy, z, r, c);
   if (c < 3 && d > F.far) return true;
-  const St = xSty(), q = F.q[F.lv] * (d < 1500 ? 1 : d < 3500 ? .6 : .35), n = (a, k) => Math.max(a[c] ? 1 : 0, Math.round(a[c] * q * (k || 1))), hm = Math.min(70, r * F.up[c] * .65), vu = Math.sqrt(2 * GR * hm);
+  const St = XSTY, q = F.q[F.lv] * (d < 1500 ? 1 : d < 3500 ? .6 : .35), n = (a, k) => Math.max(a[c] ? 1 : 0, Math.round(a[c] * q * (k || 1))), hm = Math.min(70, r * F.up[c] * .65), vu = Math.sqrt(2 * GR * hm);
   xp(0, x, y + r * .1, z, 0, 0, 0, F.lightL[c] + .06, r * .9, r * 2.2, 0, 0, 0);   // the flash
   for (let i = 0, m = n(F.fire, St.fire); i < m; i++) { const D = xDir(gnd), v = r * rand(.5, 1.1) * 1.2; xp(1, x + rand(-.1, .1) * r, y + r * .05, z + rand(-.1, .1) * r, D[0] * v, D[1] * v, D[2] * v, (.35 + .25 * c) * rand(.7, 1.25) * St.fireL, r * .22, r * rand(.45, .65) * Math.sqrt(St.fire), -2 - c, 3.5, .3); }
   for (let i = 0, m = n(F.ember); i < m; i++) { const D = xDir(gnd), v = r * rand(.8, 2.2) * .9 + 8; xp(2, x, y + .5, z, D[0] * v, D[1] * v, D[2] * v, rand(.6, 1.6) + c * .15, .35 + r * .012, 0, GR, .5, 0, 0, gnd ? gy - .5 : -1e9); }
@@ -75042,7 +75033,7 @@ function xSpk(x, y, z, vx, vy, vz, L) {
   P[j] = x; P[j + 1] = y; P[j + 2] = z; P[j + 3] = vx; P[j + 4] = vy; P[j + 5] = vz; P[j + 6] = 0; P[j + 7] = L;
 }
 function xBlast2(x, y, z, r, c, d, gnd, wet, gy, q) {
-  const F = XFX, St = xSty();
+  const F = XFX, St = XSTY;
   for (let i = 0, m = Math.round(F.spk[c] * q * St.spark); i < m; i++) { const D = xDir(gnd), v = rand(14, 40) + r * .9; xSpk(x, y + .3, z, D[0] * v, D[1] * v, D[2] * v, rand(.35, .9) + c * .1); }
   if (!wet && d < 2500) {
     const vu = gnd ? Math.sqrt(2 * GR * Math.min(60, r * F.up[c] * .7)) : 18 + r;
@@ -75053,7 +75044,8 @@ function xBlast2(x, y, z, r, c, d, gnd, wet, gy, q) {
   }
   if (gnd && F.gr[c] && d < 3000) {
     let s = F.R[0]; for (const o of F.R) if (o.userData.t / o.userData.T > s.userData.t / s.userData.T) s = o;
-    s.position.set(x, (wet ? S.T.WL : gy) + .6 + r * .01, z);   // over the grass, a low sheet of dust s.material.uniforms.c.value.setRGB(wet ? .85 : .62, wet ? .9 : .55, wet ? .93 : .43);
+    s.position.set(x, (wet ? S.T.WL : gy) + .6 + r * .01, z);   // over the grass, a low sheet of dust
+    s.material.uniforms.c.value.setRGB(wet ? .85 : .62, wet ? .9 : .55, wet ? .93 : .43);
     Object.assign(s.userData, { t: 0, T: F.grT[c] * (.9 + .2 * Math.random()), r: r * F.gr[c] * St.ring });
   }
   if (St.veil > 0 && camera && d < r * 8) {   // the flash over the screen: by how near, how big and whether the eye faces it
@@ -75123,7 +75115,7 @@ function xFrame2(dt) {
    shock reaches the ear (d / SND.c s later, with its boom), its strength k x (r/r0)^p falling off over fall x r + f0 m, and it shakes the
    eye as a tremor: smooth noise on the eye's turn (rot rad) and place (mv m), at hz by the size (a grenade's quick jolt, a bomb's slow roll),
    in every view (on foot from the eye too, in a seat, in a cockpit: there the head is held, inV of the move), with a push away from a burst
-   close by (kick). The player's comfort (OPT.shake, Opções; a quarter with "reduzir movimento") scales all of it; 0 none. What stays of
+   close by (kick). "Reduzir movimento" leaves a quarter of it. What stays of
    S.shake (a crash, a hit, the nuke) shakes the same way. The grass bows with the blast's gust (gust: the wind's strength over the vegetation) */
 var XSH = { on: 1, k: .55, r0: 35, p: .7, fall: 12, f0: 60, max: 1.4, tau: [.35, 1.6], hz: [12, 4.5], rot: [.032, .032, .02], mv: .22, inV: .45, kick: [.35, .02], gust: 3,
   q: [], tr: 0, f: 14, kv: null, kt: -9, g: 0 };
@@ -75135,7 +75127,7 @@ function xShakeAdd(x, y, z, r) {
   XSH.q.push({ t: S.t + d / SND.c, a, r, x, y, z, d });
 }
 function xShakeFrame(dt) {
-  const H = XSH, St = xSty(); if (!S) return;
+  const H = XSH, St = XSTY; if (!S) return;
   for (let i = H.q.length - 1; i >= 0; i--) {
     const e = H.q[i]; if (S.t < e.t) continue; H.q.splice(i, 1);
     if (S.t - e.t > 1) continue;   // a jump in time (a resumed match): too late to be felt
@@ -75151,9 +75143,9 @@ function xShakeFrame(dt) {
 /* the eye's shake, after it is placed: tr the stronger of the bursts' tremor and what the rest left in S.shake */
 function xShakeCam(p, seat) {
   const H = XSH; if (!H || !H.on || !S) return;
-  const cf = (typeof OPT === 'object' ? OPT.shake : 1) * (reduced ? .25 : 1), tr = Math.min(1.5, Math.max(H.tr, S.shake || 0));
+  const cf = reduced ? .25 : 1, tr = Math.min(1.5, Math.max(H.tr, S.shake || 0));
   const kt = S.t - H.kt, kick = H.kv && kt < .35 ? H.kv.a * Math.exp(-kt * 14) * Math.min(1, kt * 60) : 0;
-  if ((tr < .002 && kick <= 0) || !(cf > 0)) return;
+  if (tr < .002 && kick <= 0) return;
   const t2 = tr * tr * cf, T = S.t, f = H.f, inV = seat ? H.inV : 1;
   const n = (a, b) => Math.sin(T * f * a + b) * .6 + Math.sin(T * f * a * 1.71 + b * 1.7) * .3 + Math.sin(T * f * a * 2.63 + b * 2.9) * .1;   // under 35 Hz: smooth at 60 frames a second
   const cp = camera.position, mv = H.mv * t2 * inV, kk = kick * cf * H.kick[0] * inV;
@@ -75161,7 +75153,7 @@ function xShakeCam(p, seat) {
   camera.rotateX(H.rot[0] * t2 * n(1, 1.3) + kick * cf * H.kick[1]); camera.rotateY(H.rot[1] * t2 * n(.93, 4.1)); camera.rotateZ(H.rot[2] * t2 * n(.81, 7.7));
 }
 /* only a burst the view draws (not one inside the nuke, which hushes fx.blast and shakes by its own front) */
-blastFx = (g => (x, y, z, r) => { const s0 = S.shake, own = fx.blast === XFX.fb; g(x, y, z, r); if (XSH.on && own && S.shake !== s0) { S.shake = s0; xShakeAdd(x, y, z, r); } })(blastFx);
+blastFx = (g => (x, y, z, r) => { const s0 = S.shake, own = fx.blast === XFX.fb; g(x, y, z, r); if (XSH.on && own) { S.shake = s0; xShakeAdd(x, y, z, r); } })(blastFx);
 puff = (g => (x, y, z, k, s, vx, vy, vz, e) => { g(x, y, z, k, s, vx, vy, vz, e); if ((k === 'dust' || k === 'spark') && s <= 1) try { xHit(x, y, z, k, s); } catch (er) { if (!XFX.err++) console.warn('XFX', er); } })(puff);
 drawHud = (g => () => { g(); const a = (XFX.vl || 0) * Math.exp(-(S && S.t - (XFX.vlT || 0)) / .12); if (a > .01 && playMode === 'play') { hx.fillStyle = 'rgba(255,244,226,' + Math.min(.6, a).toFixed(3) + ')'; hx.fillRect(0, 0, cw, ch); } })(drawHud);
 fx.blast = XFX.fb = (x, y, z, r) => { try { return xBlast(x, y, z, r); } catch (e) { if (!XFX.err++) console.warn('XFX', e); return false; } };

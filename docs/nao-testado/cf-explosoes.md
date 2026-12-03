@@ -8,7 +8,7 @@ O que é: só visual. `blastFx` chama `fx.blast(x, y, z, r)`; o módulo `XFX` da
 
 ## Ainda não testado
 - O cogumelo formado (sobe e abre aos 10-130 s) e a marca no chão depois que a fumaça passa: no navegador sem GPU o relógio da batalha anda ~0,05 × o real, então não deu para chegar lá nos 5 min que a trava de memória da tarefa permite. Como: num navegador com GPU, o mesmo comando e esperar 15 s e 90 s.
-- A esfera da onda de choque aparece grande e bem visível (um domo claro em volta da vila com a de 135 m): conferir num navegador com GPU se não está forte demais (`XFX` alfa/raio da `shock`).
+- A onda de choque era um domo claro bem visível; desde cf-explosoes 2 só a borda aparece, fina e fraca (`XSHL`). Conferir num navegador com GPU se ela ainda se lê.
 - 1920 px, noite e neblina; Média e Alta (pools maiores, `PointLight`); salva de Grad e tapete de bombardeiro (relógio #118, `XFX.A.n`/`XFX.B.n`, FPS); online (o convidado desenha pelos mesmos `blastFx`); veículo abaixo de 50% e 25%, destroço e prédio pegando fogo; explosão na água (spray, sem marca) e no ar (sem marca nem anel).
 
 ## Riscos (seguem valendo)

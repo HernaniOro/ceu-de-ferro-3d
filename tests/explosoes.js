@@ -15,7 +15,7 @@ const line = s => { const a = html.indexOf(s); return a < 0 ? '' : html.slice(a,
 /* the tremor's functions in a context of their own: an ear, the battle's clock, a camera that records what is done to it */
 const tremor = (o = {}) => {
   const rot = { x: 0, y: 0, z: 0 }, cam = { position: { x: 0, y: 0, z: 0 }, rotateX: a => { rot.x += a; }, rotateY: a => { rot.y += a; }, rotateZ: a => { rot.z += a; } };
-  const ctx = vm.createContext({ Math, console, S: { t: 0, shake: 0, ear: { x: 0, y: 2, z: 0 } }, SND: { c: 343 }, camera: cam, reduced: !!o.reduced,
+  const ctx = vm.createContext({ XOFF: new Set(), Math, console, S: { t: 0, shake: 0, ear: { x: 0, y: 2, z: 0 } }, SND: { c: 343 }, camera: cam, reduced: !!o.reduced,
     clamp: (v, a, b) => (v < a ? a : v > b ? b : v), VU: { uWind: { value: 1 } } });
   vm.runInContext('const xMix = (a, b, k) => a + (b - a) * k;\n' + line('const XSTY = {') + '\n' + fn('function xShakeAdd(') + fn('function xShakeFrame(') + fn('function xShakeCam(') +
     html.slice(html.indexOf('var XSH = {'), html.indexOf('\n', html.indexOf('  q: [], tr: 0', html.indexOf('var XSH = {'))) + 1) + '\n;globalThis.$ = s => eval(s);', ctx, { filename: 'xsh.js' });
@@ -93,7 +93,7 @@ console.log('-- the wiring: every burst the view draws queues its tremor, once -
 {
   /* blastFx as it was: an instant jolt by r/60 falling off to 3.5 km, raised only when it beats what S.shake holds */
   const q = [], S = { shake: 0, ear: { x: 0, y: 0, z: 0 } }, fb = () => true;
-  const ctx = vm.createContext({ Math, S, XSH: { on: 1 }, XFX: { fb }, fx: { blast: fb }, xShakeAdd: (x, y, z, r) => q.push(r),
+  const ctx = vm.createContext({ XOFF: new Set(), Math, S, XSH: { on: 1 }, XFX: { fb }, fx: { blast: fb }, xShakeAdd: (x, y, z, r) => q.push(r),
     blastFx: (x, y, z, r) => { const d = Math.hypot(x, y, z); if (d < 3500) S.shake = Math.max(S.shake, r / 60 * (1 - d / 3500)); } });
   vm.runInContext(line('blastFx = (g => (x, y, z, r) =>') + '\n;globalThis.$ = s => eval(s);', ctx);
   const bf = ctx.$('blastFx');
@@ -106,7 +106,7 @@ console.log('-- the wiring: every burst the view draws queues its tremor, once -
   ctx.fx.blast = () => false; S.shake = 0; bf(100, 0, 0, 30);
   ok(q.length === 3 && S.shake > 0, 'not a burst inside the nuke, which hushes fx.blast and shakes by its own front');
   const hits = [], seen = [];
-  const pc = vm.createContext({ Math, console, XFX: { err: 0 }, xHit: (x, y, z, k, s) => hits.push(k), puff: (x, y, z, k) => seen.push(k) });
+  const pc = vm.createContext({ XOFF: new Set(), Math, console, XFX: { err: 0 }, xHit: (x, y, z, k, s) => hits.push(k), puff: (x, y, z, k) => seen.push(k) });
   vm.runInContext(line('puff = (g => (x, y, z, k, s, vx, vy, vz, e) =>') + '\n;globalThis.$ = s => eval(s);', pc);
   const pf = pc.$('puff'); pf(0, 0, 0, 'dust', .5); pf(0, 0, 0, 'spark', 1); pf(0, 0, 0, 'fire', .5); pf(0, 0, 0, 'dust', 3);
   ok(seen.join() === 'dust,spark,fire,dust' && hits.join() === 'dust,spark', 'a round\'s hit keeps its puff and throws earth or sparks besides (xHit); a big puff or a fire does not');
@@ -114,7 +114,7 @@ console.log('-- the wiring: every burst the view draws queues its tremor, once -
 
 console.log('-- the smoke\'s flipbook --');
 {
-  const ctx = vm.createContext({ Math, XFX: {}, clamp: (v, a, b) => (v < a ? a : v > b ? b : v), sstep: (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); } });
+  const ctx = vm.createContext({ XOFF: new Set(), Math, XFX: {}, clamp: (v, a, b) => (v < a ? a : v > b ? b : v), sstep: (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); } });
   vm.runInContext(fn('function xAtlas(N) {') + '\n;globalThis.$ = s => eval(s);', ctx);
   const N = 128, C = N / 4, D = ctx.$('xAtlas')(N), A = (x, y) => D[(y * N + x) * 4 + 3];
   ok(D.length === N * N * 4, 'a square of 4 x 4 puffs, ' + N + ' px');
@@ -130,7 +130,7 @@ console.log('-- what flies --');
 {
   /* a chunk's pool on flat ground at 0, the meshes recording nothing */
   const nop = () => {}, D = { p: null, n: 4, i: 0, m: { setMatrixAt: nop, instanceMatrix: {}, count: 0 }, o: { position: { set: nop }, quaternion: { copy: nop }, scale: { set: nop }, updateMatrix: nop }, c: { setRGB: nop } };
-  const ctx = vm.createContext({ Math, GR: 9.81, rand: (a, b) => a + Math.random() * (b - a), hgt: () => 0, clamp: (v, a, b) => (v < a ? a : v > b ? b : v), xMix: (a, b, k) => a + (b - a) * k,
+  const ctx = vm.createContext({ XOFF: new Set(), Math, GR: 9.81, rand: (a, b) => a + Math.random() * (b - a), hgt: () => 0, clamp: (v, a, b) => (v < a ? a : v > b ? b : v), xMix: (a, b, k) => a + (b - a) * k,
     xp: nop, xShakeFrame: nop, XQ: { v: { set: nop }, q: { setFromAxisAngle: nop } },
     XFX: { D, SP: { p: new Float32Array(0), n: 0, pos: [], col: [], m: { geometry: { setDrawRange: nop, attributes: {} } } }, R: [], L: [], u: { amb: { value: 1 } } } });
   vm.runInContext(line('const XDS = ') + '\n' + fn('function xDeb(') + fn('function xFrame2(') + '\n;globalThis.$ = s => eval(s);', ctx);
@@ -150,8 +150,8 @@ console.log('-- what flies --');
 
   /* a burst's sparks, chunks and dust ring over land and over water */
   const ring = () => ({ userData: { t: 1, T: 1 }, position: { set(x, y, z) { this.y = y; } }, material: { uniforms: { c: { value: { setRGB(r, g, b) { this.rgb = [r, g, b]; } } } } } });
-  const blast = (wet, lv = 1) => {
-    const spk = [], deb = [], R = ring(), g = vm.createContext({ Math, camera: null, S: { T: { WL: 2 } }, xDir: () => [0, 1, 0], rand: (a, b) => (a + b) / 2, reduced: false,
+  const blast = (wet, lv = 1, off = []) => {
+    const spk = [], deb = [], R = ring(), g = vm.createContext({ XOFF: new Set(off), Math, camera: null, S: { T: { WL: 2 } }, xDir: () => [0, 1, 0], rand: (a, b) => (a + b) / 2, reduced: false,
       xSpk: () => spk.push(1), xDeb: () => deb.push(1),
       XFX: { lv, spk: [8, 14, 22, 30, 40], deb: [3, 7, 12, 18, 26], debS: [.12, .22, .38, .55, .75], trail: [0, 0, 2, 3, 4], up: [.6, .8, 1, 1.15, 1.3], gr: [0, .6, 1, 1.25, 1.5], grT: [0, .45, .6, .8, 1], R: [R] } });
     vm.runInContext('const GR = 9.81;\n' + line('const XSTY = {') + '\n' + line('const XSTB = ') + '\n' + line('const xSt = ') + '\n' + fn('function xBlast2(') + '\n;globalThis.$ = s => eval(s);', g);
@@ -166,6 +166,9 @@ console.log('-- what flies --');
   ok(sea.deb === 0 && sea.R.position.y > 2, 'water throws no chunks, and its ring sits on the water');
   /* Baixa is the quality a weak or integrated card starts on (GFX.lv 0): there Cinema must not add chunks or sparks over the plain counts
      (XFX.deb and XFX.spk of the class, the counts before any look), since each one is drawn */
+  /* the address's switches (?xfx=) take a piece out: a ground burst with sem-anel sends no ring, and the rest still flies */
+  const noRing = blast(false, 1, ['sem-anel']);
+  ok(noRing.R.userData.t === 1 && noRing.spk > 0 && noRing.deb > 0, 'with ?xfx=sem-anel a burst sends no dust ring and still throws sparks and chunks');
   const weak = blast(false, 0);
   ok(weak.deb <= 12 && weak.spk <= 22 && weak.deb < land.deb && weak.spk < land.spk, 'on Baixa a burst throws no more chunks and sparks than the plain counts (' + weak.deb + ' of 12, ' + weak.spk + ' of 22), fewer than on Média');
 }
@@ -176,7 +179,7 @@ console.log('-- a weak card: the smoke and the puffs\' size --');
   const XFXsrc = html.slice(html.indexOf('const XFX = {'), html.indexOf('\n};\n', html.indexOf('const XFX = {')) + 3);
   const burst = (lv, alive) => {
     const kinds = {}, scene = {}, S = { T: { WL: -100 } }, nop = () => {};
-    const ctx = vm.createContext({ Math, console, scene, S, camera: { position: { x: 0, y: 200, z: 0 } }, sparks: {}, GFX: { lv }, hgt: () => 0, clamp: (v, a, b) => (v < a ? a : v > b ? b : v),
+    const ctx = vm.createContext({ XOFF: new Set(), Math, console, scene, S, camera: { position: { x: 0, y: 200, z: 0 } }, sparks: {}, GFX: { lv }, hgt: () => 0, clamp: (v, a, b) => (v < a ? a : v > b ? b : v),
       rand: (a, b) => (a + b) / 2, xDir: () => [0, 1, 0], xInit: nop, xMark: nop, xMush: nop, xBlast2: nop, xp: k => { kinds[k] = (kinds[k] || 0) + 1; }, GR: 9.81, TAU: 2 * Math.PI });
     vm.runInContext(XFXsrc + '\n' + line('const XSTY = {') + '\n' + line('const XSTB = ') + '\n' + line('const xSt = ') + '\n' + line('const XSHL = ') + '\n' + line('const xCls = ') + '\n' + fn('function xBlast(') +
       '\n;globalThis.$ = s => eval(s);', ctx);

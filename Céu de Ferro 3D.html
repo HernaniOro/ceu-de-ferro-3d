@@ -74688,22 +74688,30 @@ const XFX = {
 /* the look's direction (cf-explosoes 2), Cinema, the captain's choice (2026-12-02, on the board of the three), every count and time above scaled by it: fire (the fireball's size and count) and fireL (how long it
    burns before the smoke takes over), smoke and smL (the column's count and how long it lingers), debris, spark, flash (the light), veil (a
    white flash over the screen for a burst close by, 0 none), shake (the ground's tremor), ring (the dust front) */
+/* switches in the address to take a new piece of the bursts out, one by one, on a machine where the page loses its WebGL (cf-explosoes 3):
+   ?xfx=sem-anel,sem-fumaca,... (sem-xfx all of it, the old puffs; sem-fumaca the smoke and dust; sem-fogo the fire and the flash; sem-atlas the
+   smoke without its flipbook texture; sem-suave without the soft edge; sem-giro the puffs unturned; pontos-pequenos every puff at most 64 px;
+   sem-anel; sem-casca the shock shell; sem-faiscas; sem-estilhacos the chunks; sem-luz; sem-tremor; sem-rajada the grass's gust; sem-veu;
+   sem-precompilar the programs made when first drawn, not when the pools are made). The console says which are off */
+const XOFF = (() => { try { const v = new URLSearchParams(location.search).get('xfx'); return new Set((v || '').split(',').map(t => t.trim()).filter(Boolean)); } catch (e) { return new Set(); } })();
+if (XOFF.size) { console.info('XFX: desligados por ?xfx=: ' + [...XOFF].join(', ')); if (XOFF.has('sem-xfx')) XFX.on = 0; if (XOFF.has('sem-luz')) XFX.lights = [0, 0, 0]; if (XOFF.has('pontos-pequenos')) XFX.pMax = [64, 64, 64]; }
 const XSTY = { fire: 1.35, fireL: 1.2, smoke: 1.3, smL: 1.5, debris: 1.6, spark: 1.6, flash: 1.5, veil: .4, shake: 1.5, ring: 1.25 };
 /* on Baixa (the quality an integrated card starts on) what costs the card is trimmed: less and shorter fire and smoke, fewer chunks, sparks and
    dust; the flash, the veil and the tremor cost it nothing and stay Cinema */
 const XSTB = Object.assign({}, XSTY, { fire: .9, fireL: .9, smoke: .8, smL: .9, debris: .4, spark: .6, ring: .7 });
+if (XOFF.has('sem-veu')) XSTY.veil = XSTB.veil = 0;
 const xSt = () => (XFX.lv === 0 ? XSTB : XSTY);
 /* the shock shell (cf-explosoes 2): only its rim, thin (pow 6) and faint (a), gone in T[0] + T[1] x class s; it stood as a glass dome */
-const XSHL = { a: .22, T: [.22, .05] };
+const XSHL = { a: XOFF.has('sem-casca') ? 0 : .22, T: [.22, .05] };
 const XST = 17;   // a particle's floats: x y z, vx vy vz, t, L, s0 s1 (its size from and to), k (its kind), g (gravity; < 0 rises), dr (drag), w (wind), gy (it dies under), sd, gh (the ground under its birth, for the soft edge)
 const XNR = 4, XNS = 20, XNV = 1 + XNR * XNS;   // a mark's disc: rings and sectors
 const xCls = r => { const c = XFX.cut; return r < c[0] ? 0 : r < c[1] ? 1 : r < c[2] ? 2 : r < c[3] ? 3 : 4; };
 const XV = 'attribute float size; attribute float sd; attribute vec4 pc; attribute float ag; attribute float gh; varying vec4 vc; varying float vs; varying float vf; varying vec3 vSun; uniform float scale; uniform float fN; uniform float fF; uniform vec3 sunW; uniform float uT; uniform float pMax;' +
   'varying float va; varying vec2 vRot; varying float vWy; varying float vHalf; varying float vNear; void main(){ vc = pc; vs = sd; va = ag; vec4 mv = modelViewMatrix * vec4(position, 1.0); vSun = normalize((viewMatrix * vec4(sunW, 0.0)).xyz); float ps = size * scale / max(-mv.z, 0.1); gl_PointSize = clamp(ps, 1.5, pMax); vf = smoothstep(fN, fF, -mv.z);' +
-  ' float an = (1.0 - step(1.5, sd)) * (fract(sd * 7.31) * 6.2832 + uT * (fract(sd * 3.7) - 0.5) * 0.8); vRot = vec2(cos(an), sin(an));' +
+  ' float an = (1.0 - step(1.5, sd)) * (fract(sd * 7.31) * 6.2832 + uT * (fract(sd * 3.7) - 0.5) * 0.8);\n#ifdef XNOROT\n an = 0.0;\n#endif\n vRot = vec2(cos(an), sin(an));' +
   ' vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz; vec3 dv = normalize(wp - cameraPosition); vWy = wp.y - gh; vHalf = 0.5 * size * min(1.0, gl_PointSize / max(ps, 0.001)) * sqrt(max(0.0, 1.0 - dv.y * dv.y)) + 0.001;' +
   ' vNear = smoothstep(0.5, 0.5 + size * 0.7, -mv.z); gl_Position = projectionMatrix * mv;' +
-  ' if (vNear < 0.01 || pc.a < 0.004) { gl_PointSize = 1.0; gl_Position = vec4(2.0, 2.0, 2.0, 1.0); } }';   // a puff the eye is inside, or spent, is drawn not at all (it filled the screen for nothing)
+  ' \n#ifndef XNOSOFT\n if (vNear < 0.01 || pc.a < 0.004) { gl_PointSize = 1.0; gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }\n#endif\n }';   // a puff the eye is inside, or spent, is drawn not at all (it filled the screen for nothing)
 /* the fire's sprites (sd 2 and up, xFrame) are flames: narrow at the top, hot at the foot, their edge torn by the noise; the rest round.
    the smoke and the dust (cf-explosoes 2): a puff of the flipbook (xAtlas: one of 4 shapes, its age crossfading 4 stages from a tight ball to
    a torn wisp), turned by its seed and slowly spinning, lit by the sun through the puff's own normals (sunK of it; the old light from above at
@@ -74715,10 +74723,10 @@ const XF = add => 'varying vec4 vc; varying float vs; varying float vf; varying 
   'float xh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }' +
   'float xn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(xh(i), xh(i + vec2(1.0, 0.0)), f.x), mix(xh(i + vec2(0.0, 1.0)), xh(i + vec2(1.0, 1.0)), f.x), f.y); }' +
   'vec4 xbook(vec2 uv, float age){ float st = clamp(age, 0.0, 0.999) * 3.0, s0 = floor(st), row = floor(fract(vs * 5.13) * 4.0); uv = clamp(uv, 0.02, 0.98);' +
-  '\n#ifdef XB1\n return texture2D(atlas, (vec2(min(floor(st + 0.5), 3.0), row) + uv) * 0.25); }\n#else\n' +   // Baixa: the nearest stage, one read
+  '\n#ifdef XNOATL\n float e = length(uv - 0.5) * 2.0; return vec4(0.5, 0.5, 1.0, clamp(1.0 - e, 0.0, 1.0) * (1.0 - 0.3 * age)); }\n#elif defined(XB1)\n return texture2D(atlas, (vec2(min(floor(st + 0.5), 3.0), row) + uv) * 0.25); }\n#else\n' +   // Baixa: the nearest stage, one read
   ' return mix(texture2D(atlas, (vec2(s0, row) + uv) * 0.25), texture2D(atlas, (vec2(min(s0 + 1.0, 3.0), row) + uv) * 0.25), st - s0); }\n#endif\n' +
   'void main(){ vec2 p = gl_PointCoord - 0.5; float d = length(p) * 2.0; if (d > 1.0) discard;' +
-  ' float soft = clamp((vWy + (0.5 - gl_PointCoord.y) * 2.0 * vHalf) / max(0.35, vHalf * 0.45), 0.0, 1.0) * vNear;' +
+  '\n#ifdef XNOSOFT\n float soft = 1.0;\n#else\n float soft = clamp((vWy + (0.5 - gl_PointCoord.y) * 2.0 * vHalf) / max(0.35, vHalf * 0.45), 0.0, 1.0) * vNear;\n#endif\n' +
   ' float n = 0.62 * xn(p * 4.0 + vs * 17.0) + 0.38 * xn(p * 9.0 - vs * 11.0);' +
   (add ? ' float fl = step(1.5, vs); vec2 q = vec2(p.x * (1.0 + fl * 1.5 * clamp(0.25 - p.y * 2.0, 0.0, 1.25)), p.y - fl * 0.06); float df = mix(d, length(q) * 2.0 + (n - 0.5) * 0.45, fl);' +
       ' float tb = fl > 0.5 ? 0.55 + 0.9 * xbook(p + 0.5, fract(va)).a : 1.0;' +
@@ -74782,7 +74790,7 @@ function xPts(n, add, u) {
   ge.setAttribute('ag', new THREE.BufferAttribute(T.ag, 1)); ge.setAttribute('gh', new THREE.BufferAttribute(T.gh, 1));
   for (const k of XATT) ge.attributes[k].setUsage(THREE.DynamicDrawUsage);
   const m = new THREE.Points(ge, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending,
-    defines: u.one ? { XB1: 1 } : {}, uniforms: { scale: sparks.material.uniforms.scale, fN: u.fN, fF: u.fF, fC: u.fC, amb: u.amb, uT: u.uT, atlas: u.atlas, pMax: u.pMax, sunW: sparks.material.uniforms.sunW || { value: new THREE.Vector3(0, 1, 0) }, sunK: sparks.material.uniforms.sunK || { value: 0 } }, vertexShader: XV, fragmentShader: XF(add) }));
+    defines: Object.assign({}, u.def), uniforms: { scale: sparks.material.uniforms.scale, fN: u.fN, fF: u.fF, fC: u.fC, amb: u.amb, uT: u.uT, atlas: u.atlas, pMax: u.pMax, sunW: sparks.material.uniforms.sunW || { value: new THREE.Vector3(0, 1, 0) }, sunK: sparks.material.uniforms.sunK || { value: 0 } }, vertexShader: XV, fragmentShader: XF(add) }));
   m.frustumCulled = false; m.renderOrder = add ? 3 : 2; T.m = m; return T;
 }
 /* the pools of this scene, by the hangar's quality */
@@ -74790,8 +74798,10 @@ function xInit() {
   if (XFX.g) kill(XFX.g);
   const lv = clamp(GFX.lv | 0, 0, 2), N = XFX.n[lv], nm = XFX.mush[lv], g = new THREE.Group();
   Object.assign(XFX, { g, lv, N, sc: scene, S, t: S.t, i: 0, p: new Float32Array(N * XST) });
-  const u = XFX.u = { fN: { value: 1e9 }, fF: { value: 2e9 }, fC: { value: new THREE.Color() }, amb: { value: 1 }, uT: { value: 0 }, atlas: { value: xAtlas(XFX.atlas[lv]) }, pMax: { value: XFX.pMax[lv] }, one: lv === 0 };
+  const u = XFX.u = { fN: { value: 1e9 }, fF: { value: 2e9 }, fC: { value: new THREE.Color() }, amb: { value: 1 }, uT: { value: 0 }, atlas: { value: xAtlas(XFX.atlas[lv]) }, pMax: { value: XFX.pMax[lv] },
+    def: Object.assign(lv === 0 ? { XB1: 1 } : {}, XOFF.has('sem-atlas') ? { XNOATL: 1 } : {}, XOFF.has('sem-suave') ? { XNOSOFT: 1 } : {}, XOFF.has('sem-giro') ? { XNOROT: 1 } : {}) };
   XFX.B = xPts(N + nm * 100, false, u); XFX.B.cap = Math.min(XFX.B.max, XFX.bCap[lv]); XFX.A = xPts(N + nm * 12, true, u); g.add(XFX.B.m, XFX.A.m);
+  XFX.B.m.visible = !XOFF.has('sem-fumaca'); XFX.A.m.visible = !XOFF.has('sem-fogo');   // hidden: never drawn nor made
   XFX.M = []; for (let i = 0; i < nm; i++) XFX.M.push({ on: false, x: 0, y: 0, z: 0, r: 0, H: 0, H0: 0, Rc: 0, Rc0: 0, t: 0, L: 0, sd: 0 });
   XFX.L = []; for (let i = 0; i < XFX.lights[lv]; i++) { const l = new THREE.PointLight(0xffa050, 0, 100, 2); l.userData.i0 = 0; l.userData.t = 1; l.userData.L = 1; g.add(l); XFX.L.push(l); }
   XFX.H = []; const sg = new THREE.SphereGeometry(1, 24, 12);
@@ -74815,6 +74825,12 @@ function xInit() {
   XFX.E = []; for (let i = 0; i < 24; i++) XFX.E.push({ on: false, x: 0, y: 0, z: 0, r: 0, t: 0, L: 0 });
   xInit2(g, lv);
   scene.add(g);
+  if (!XOFF.has('sem-precompilar') && typeof renderer !== 'undefined' && renderer && renderer.compile && camera) {
+    const hid = XFX.R.concat(XFX.H).filter(m => !m.visible && !(XOFF.has('sem-anel') && XFX.R.includes(m)) && !(XOFF.has('sem-casca') && XFX.H.includes(m)));
+    for (const m of hid) m.visible = true;
+    try { renderer.compile(scene, camera); } catch (e) { if (!XFX.err++) console.warn('XFX', e); }
+    for (const m of hid) m.visible = false;
+  }
 }
 const XD = [0, 0, 0];
 const xDir = up => { const a = Math.random() * TAU, s = up ? rand(.12, 1) : rand(-1, 1), h = Math.sqrt(1 - s * s); XD[0] = Math.cos(a) * h; XD[1] = s; XD[2] = Math.sin(a) * h; return XD; };
@@ -75012,13 +75028,13 @@ function xInit2(g, lv) {
   for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), k = .7 + .6 * hash2(Math.round(x * 50), Math.round(y * 50) + Math.round(z * 50) * 7, 3); pa.setXYZ(i, x * k * 1.25, y * k * .75, z * k); }
   geo.computeVertexNormals();
   const dm = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: 0xffffff }), nD);
-  dm.instanceMatrix.setUsage(THREE.DynamicDrawUsage); dm.count = 0; dm.frustumCulled = false; g.add(dm);
+  dm.instanceMatrix.setUsage(THREE.DynamicDrawUsage); dm.count = 0; dm.frustumCulled = false; dm.visible = !XOFF.has('sem-estilhacos'); g.add(dm);
   if (dm.setColorAt) { dm.setColorAt(0, new THREE.Color(1, 1, 1)); dm.instanceColor.setUsage(THREE.DynamicDrawUsage); }
   F.D = { m: dm, p: new Float32Array(nD * XDS), n: nD, i: 0, o: new THREE.Object3D(), c: new THREE.Color() };
   const sg = new THREE.BufferGeometry(), sp = new Float32Array(nS * 6), sc = new Float32Array(nS * 6);
   sg.setAttribute('position', new THREE.BufferAttribute(sp, 3).setUsage(THREE.DynamicDrawUsage)); sg.setAttribute('color', new THREE.BufferAttribute(sc, 3).setUsage(THREE.DynamicDrawUsage));
   const sl = new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
-  sl.frustumCulled = false; sl.renderOrder = 3; g.add(sl);
+  sl.frustumCulled = false; sl.renderOrder = 3; sl.visible = !XOFF.has('sem-faiscas'); g.add(sl);
   F.SP = { m: sl, p: new Float32Array(nS * 8), n: nS, i: 0, pos: sp, col: sc };
   F.R = []; const rg = new THREE.RingGeometry(.55, 1, 56, 1); rg.rotateX(-Math.PI / 2);
   for (let i = 0; i < F.grN; i++) {
@@ -75032,14 +75048,14 @@ function xInit2(g, lv) {
 const XDS = 18;   // a chunk's floats: x y z, vx vy vz, t, L, s (size), ax ay az (its axis), w (its spin), b (bounces), tr (trails smoke), ang, its colour
 const XQ = typeof THREE !== 'undefined' ? { q: new THREE.Quaternion(), v: new THREE.Vector3(), s: new THREE.Vector3() } : null;
 function xDeb(x, y, z, vx, vy, vz, s, tr, air) {
-  const D = XFX.D; if (!D) return; const P = D.p, j = D.i * XDS; D.i = (D.i + 1) % D.n;
+  const D = XFX.D; if (!D || XOFF.has('sem-estilhacos')) return; const P = D.p, j = D.i * XDS; D.i = (D.i + 1) % D.n;
   const ax = rand(-1, 1), ay = rand(-1, 1), az = rand(-1, 1), al = Math.hypot(ax, ay, az) || 1, e = rand(.75, 1.15);
   P[j] = x; P[j + 1] = y; P[j + 2] = z; P[j + 3] = vx; P[j + 4] = vy; P[j + 5] = vz; P[j + 6] = 0; P[j + 7] = rand(5, 9); P[j + 8] = s;
   P[j + 9] = ax / al; P[j + 10] = ay / al; P[j + 11] = az / al; P[j + 12] = rand(4, 14); P[j + 13] = 0; P[j + 14] = tr ? 1 : 0; P[j + 15] = 0;
   P[j + 16] = air ? .16 * e : (Math.random() < .3 ? .3 : .27) * e; P[j + 17] = air ? .15 * e : (Math.random() < .3 ? .29 : .21) * e;
 }
 function xSpk(x, y, z, vx, vy, vz, L) {
-  const T = XFX.SP; if (!T) return; const P = T.p, j = T.i * 8; T.i = (T.i + 1) % T.n;
+  const T = XFX.SP; if (!T || XOFF.has('sem-faiscas')) return; const P = T.p, j = T.i * 8; T.i = (T.i + 1) % T.n;
   P[j] = x; P[j + 1] = y; P[j + 2] = z; P[j + 3] = vx; P[j + 4] = vy; P[j + 5] = vz; P[j + 6] = 0; P[j + 7] = L;
 }
 function xBlast2(x, y, z, r, c, d, gnd, wet, gy, q) {
@@ -75052,7 +75068,7 @@ function xBlast2(x, y, z, r, c, d, gnd, wet, gy, q) {
       xDeb(x + D[0] * r * .08, y + .4, z + D[2] * r * .08, D[0] * v * rand(.5, 1.3), vy, D[2] * v * rand(.5, 1.3), F.debS[c] * rand(.5, 1.5), i < F.trail[c], !gnd);
     }
   }
-  if (gnd && F.gr[c] && d < 3000) {
+  if (gnd && F.gr[c] && d < 3000 && F.R.length && !XOFF.has('sem-anel')) {
     let s = F.R[0]; for (const o of F.R) if (o.userData.t / o.userData.T > s.userData.t / s.userData.T) s = o;
     s.position.set(x, (wet ? S.T.WL : gy) + .6 + r * .01, z);   // over the grass, a low sheet of dust
     s.material.uniforms.c.value.setRGB(wet ? .85 : .62, wet ? .9 : .55, wet ? .93 : .43);
@@ -75129,6 +75145,7 @@ function xFrame2(dt) {
    S.shake (a crash, a hit, the nuke) shakes the same way. The grass bows with the blast's gust (gust: the wind's strength over the vegetation) */
 var XSH = { on: 1, k: .55, r0: 35, p: .7, fall: 12, f0: 60, max: 1.4, tau: [.35, 1.6], hz: [12, 4.5], rot: [.032, .032, .02], mv: .22, inV: .45, kick: [.35, .02], gust: 3,
   q: [], tr: 0, f: 14, kv: null, kt: -9, g: 0, wB: 0, wSet: NaN, cT: -1 };
+if (typeof XOFF !== 'undefined' && XOFF.has('sem-tremor')) XSH.on = 0;   // the old jolt (S.shake) instead
 function xShakeAdd(x, y, z, r) {
   if (!XSH.on || !S || !S.ear) return;
   const d = Math.hypot(x - S.ear.x, y - S.ear.y, z - S.ear.z), a = Math.min(XSH.max, XSH.k * Math.pow(r / XSH.r0, XSH.p) * Math.exp(-d / (r * XSH.fall + XSH.f0)) * 1.8);
@@ -75138,6 +75155,7 @@ function xShakeAdd(x, y, z, r) {
 }
 function xShakeFrame(dt) {
   const H = XSH, St = XSTY; if (!S) return;
+  if (XOFF.has('sem-rajada')) H.gust = 0;
   for (let i = H.q.length - 1; i >= 0; i--) {
     const e = H.q[i]; if (S.t < e.t) continue; H.q.splice(i, 1);
     if (S.t - e.t > 1) continue;   // a jump in time (a resumed match): too late to be felt

@@ -82,6 +82,11 @@ console.log('-- a building that comes down: fewer pieces on Baixa, one boom howe
   ok(C.$booms.length === 1, 'and the ones that land right after it are not heard over it (' + C.$booms.length + ')');
   S.t += 1; bfxDust(null, big.x, big.y, big.z, 6, 12, 0, 40, 1000); S.t += .05; frame();
   ok(C.$booms.length === 2 && G.falls.length > 0, 'one that falls a moment later is (' + C.$booms.length + ')');
+  S.t += 1; S.nukes = [{ x: big.x - 1500, y: big.y, z: big.z, t: S.t - 1 }];
+  bfxDust(null, big.x + 40, big.y, big.z, 6, 12, 0, 10, 1000); S.t += .05; frame();
+  ok(C.$booms.length === 2, 'but none for one a nuke\'s shock front has just brought down: the burst\'s rumble is the sound (' + C.$booms.length + ')');
+  S.t += 60; bfxDust(null, big.x + 40, big.y, big.z, 6, 12, 0, 10, 1000); S.t += .05; frame(); S.nukes = null;
+  ok(C.$booms.length === 3, 'one that falls there a minute after the burst is heard again (' + C.$booms.length + ')');
 }
 console.log('-- the city sheet outlives the video card dying --');
 {

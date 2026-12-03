@@ -37,6 +37,10 @@ console.log('-- the clumps: fewer triangles where a bend is a pixel --');
   const tris = g => g.index.length / 3, blades = n => n;
   const g0 = $('vegClump')(6), g1 = $('vegClump')(6, 1), g2 = $('vegClump')(VEG.fblades, 2);
   ok(tris(g0) === blades(6) * 5 && tris(g1) === blades(6) * 3 && tris(g2) === VEG.fblades, 'a near clump 5 triangles a blade (' + tris(g0) + '), the cheaper one 3 (' + tris(g1) + '), a far tuft 1 (' + tris(g2) + ')');
+  /* the far tuft: fewer blades (a helicopter at 40 m paid 3.6 ms a frame for 6), as much ground covered: the width of 6 shared among them */
+  const wsum = g => { const p = g.attributes.position.array, n = g.index.length / 3; let w = 0; for (let b = 0; b < n; b++) w += Math.hypot(p[b * 9] - p[b * 9 + 3], p[b * 9 + 2] - p[b * 9 + 5]); return w; };
+  const w4 = wsum(g2), w6 = wsum($('vegClump')(6, 2));
+  ok(VEG.fblades <= 4 && Math.abs(w4 / w6 - 1) < .25, 'a far tuft of ' + VEG.fblades + ' blades as wide in all as one of 6 (' + w4.toFixed(2) + ' m against ' + w6.toFixed(2) + ' m)');
   const P0 = g0.attributes.position.array, P1 = g1.attributes.position.array, H1 = g1.attributes.gh.array;
   ok(P0[0] === P1[0] && P0[2] === P1[2], 'the cheaper clump has its blades in the same places');
   ok(Math.max(...g1.index) < g1.attributes.position.count && Math.max(...g2.index) < g2.attributes.position.count && Math.max(...H1) === 1, 'every index is a vertex of its clump, the tips at gh 1');
@@ -129,6 +133,9 @@ console.log('-- the ground: the field\'s canopy, to the horizon and on every qua
   vm.runInContext(g + '\n;globalThis.$ = s => eval(s);', ctx2);
   const C = ctx2.$('GRP').canopy;
   ok(C.k > 0 && C.k <= 1 && C.tip.length === 3 && C.ramp.every(v => v > .5 && v <= 1), 'the canopy a share of the ground (' + C.k + '), toward the blades\' tip and ramp');
+  /* as dark as the far tufts over the ground: on a helicopter capture the ground under them was 16 % darker in red and blue, 9 % in green */
+  const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), c = [.5, .52, .33], out = mix(c, mix(c, C.tip, C.mix).map((v, i) => v * C.ramp[i]), C.k), q = out.map((v, i) => v / c[i]);
+  ok(q[0] < .9 && q[2] < .9 && q[1] < .95 && q[1] > q[0] && q.every(v => v > .75), 'a field\'s ground painted as dark as its tufts (' + q.map(v => v.toFixed(2)).join(', ') + ' of it)');
   ok(C.tip.concat(C.ramp, [C.mix, C.k]).every(v => String(v).includes('.')), 'its numbers are floats in GLSL (an int in mix() does not compile on WebGL 1)');
 }
 

@@ -65828,7 +65828,7 @@ function buildWorld() {
    ground's sober tone (ENVL.sat and tone: the grass all of it, the trees treeSat of it), and the haze of the sky reads the eye.
    grass: the field in two bands round the eye (cf-grama; before, blades only within 60 m, a hard line there and none once the eye was
    27 m up): near, clumps of blades within grass m (Q.grass), each blade of 3 triangles instead of 5 from lod m on; far, tufts of fblades
-   wider blades on a grid of fgrid m out to far m (Q.far), the near band handing over to it from xf[0] to xf[1] of grass m, and the far one
+   wider blades (the width of 6 blades shared among them: 4 drew a third fewer triangles from a helicopter, as much ground covered) on a grid of fgrid m out to far m (Q.far), the near band handing over to it from xf[0] to xf[1] of grass m, and the far one
    fading out from fout of far m (a long fade: from a helicopter a short one showed as an edge, the tufts darker than the ground). In each band
    every clump is kept or not by its own distance and rank (VGRASS), ever fewer toward the band's reach (thin, fthin: from that share of
    it, down to that share of the clumps) and those kept wider by as much (at most wide times, and grow more per m, so a far tuft stays a
@@ -65860,7 +65860,7 @@ const VEG = {
     folhosa: { conifer: .2, dens: 1.35, tall: 1.2, tip: 0x8fb848, wind: 1.1 }
   },
   cell: 128, move: 10, every: .3, nearMax: 3000, midMax: 9000, wind: .5, wood: .25, crop: 1.5, chunk: 24, make: 2, grid: .55, jump: 80, treeSat: .6,
-  fchunk: 64, fmake: 2, hk: 1.6, thin: [.35, .2], fthin: [.3, .1], xf: [.6, .95], wide: 1.6, grow: 1 / 220, fblades: 6, fwarm: .5, fout: .5
+  fchunk: 64, fmake: 2, hk: 1.6, thin: [.35, .2], fthin: [.3, .1], xf: [.6, .95], wide: 1.6, grow: 1 / 220, fblades: 4, fwarm: .5, fout: .5
 };
 const VS = { built: null, atlas: null, imp: null, base: null, shade: null };
 /* the picture the cards are cut from: a spruce frond, a bunch of leaves, bark and dark foliage, drawn by hand on a canvas */
@@ -65970,9 +65970,10 @@ const VU = { uTime: { value: 0 }, uWind: { value: .5 }, uEye: { value: null }, u
    noise across them; on the ground they pass as a sheen (amp), and the blades bend along them. Blades: a ramp from a cool shade at the root
    (root) through their colour to a warm light tip (tip), the tips glowing against the sun (glow), each blade bowing with the gust and
    brightening as it bends. gpCanopy: the ground painted as the field seen over it (cf-grama), toward the blades' tip (canopy.tip, mix of it) and
-   their ramp (ramp), k of it where the ground is a plant's, so the field past the blades reads as grass. Nothing here changes what is where: only colours and the blades' sway */
+   their ramp (ramp), k of it where the ground is a plant's, so the field past the blades reads as grass (as dark as the far tufts over it: measured
+   on a capture from a helicopter, ground under tufts 16 % darker in red and blue and 9 % in green than past them, an edge at the band's reach). Nothing here changes what is where: only colours and the blades' sway */
 const GRP = { sat: .38, patch: .55, warm: [1.1, 1.03, .76], cool: [.8, 1.0, .94], dir: [.83, .56], k: .017, v: .21, amp: .12,
-  root: [.3, .4, .4], tip: [1.02, 1.05, .88], glow: .4, bow: .75, canopy: { tip: [.627, .663, .465], mix: .22, ramp: [.9, .92, .84], k: .8 } };
+  root: [.3, .4, .4], tip: [1.02, 1.05, .88], glow: .4, bow: .75, canopy: { tip: [.627, .663, .465], mix: .22, ramp: [.8, .87, .78], k: .9 } };
 const GRP_GLSL = () => 'uniform float uGT, uGW; uniform vec4 uGSun;\n' +
   'float gpVeg(vec3 c) { return smoothstep(-0.03, 0.05, c.g - max(c.b, c.r * 0.9)); }\n' +
   'vec3 gpPaint(vec3 c, vec2 xz) {\n float l = dot(c, vec3(0.3, 0.59, 0.11)), v = gpVeg(c);\n' +
@@ -66272,7 +66273,7 @@ function vegPick(V) {
 function vegClump(blades, lod) {
   const P = [], H = [], I = []; let sd = 5; const r = () => (sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0) / 4294967296;
   for (let b = 0; b < blades; b++) {
-    const a = r() * 6.283, d = Math.sqrt(r()) * (lod === 2 ? .5 : .32), x = Math.cos(a) * d, z = Math.sin(a) * d, h = .55 + .45 * r(), w = (.045 + .03 * r()) * (lod === 2 ? 2.6 : 1), lean = r() * 6.283, bend = .12 + .22 * r();
+    const a = r() * 6.283, d = Math.sqrt(r()) * (lod === 2 ? .5 : .32), x = Math.cos(a) * d, z = Math.sin(a) * d, h = .55 + .45 * r(), w = (.045 + .03 * r()) * (lod === 2 ? 15.6 / blades : 1), lean = r() * 6.283, bend = .12 + .22 * r();
     const fx = Math.cos(lean), fz = Math.sin(lean), sx = -fz * w, sz = fx * w, k = P.length / 3, seg = lod === 2 ? 0 : lod ? 1 : 2;
     for (let s = 0; s <= seg; s++) {
       const t = seg ? s / seg : 0, cx = x + fx * bend * t * t * h, cz = z + fz * bend * t * t * h, y = h * t, ww = 1 - t * .45;

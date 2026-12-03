@@ -30181,7 +30181,11 @@ function rayObj(o, ax, ay, az, dx, dy, dz, air) {
 function ray(ax, ay, az, bx, by, bz, mode) {
   const T = S.T, G = T.grid, C = OBJS.cell, nx = G.nx, nz = G.nz, bit = mode === 1 ? 1 : 2, dy = by - ay, wx = bx - ax, wz = bz - az;
   RAY.o = null; RAY.t = 1;
-  if (mode === 1 && !T.cvn) { let near = false; for (const b of T.walls) if (!(Math.max(ax, bx) < b[0] || Math.min(ax, bx) > b[2] || Math.max(az, bz) < b[1] || Math.min(az, bz) > b[3])) { near = true; break; } if (!near) return null; }
+  if (mode === 1 && !T.cvn) {   // the segment's box taken once, not once a wall box (cf-desempenho: los runs this for every look)
+    const W = T.walls, x0 = Math.min(ax, bx), x1 = Math.max(ax, bx), z0 = Math.min(az, bz), z1 = Math.max(az, bz); let near = false;
+    for (let i = 0; i < W.length; i++) { const b = W[i]; if (!(x1 < b[0] || x0 > b[2] || z1 < b[1] || z0 > b[3])) { near = true; break; } }
+    if (!near) return null;
+  }
   const fx = (ax - T.x0) / C, fz = (az - T.z0) / C, dx = wx / C, dz = wz / C, si = dx > 0 ? 1 : -1, sj = dz > 0 ? 1 : -1, ddx = dx ? si / dx : Infinity, ddz = dz ? sj / dz : Infinity, dyn = mode !== 1 && S.dyn.size;
   let i = Math.floor(fx), j = Math.floor(fz);
   if (!dyn && i === Math.floor(fx + dx) && j === Math.floor(fz + dz) && !(i >= 0 && i < nx && j >= 0 && j < nz && G.f[j * nx + i] & bit)) return null;   // a short step over an empty cell
@@ -30200,17 +30204,20 @@ function ray(ax, ay, az, bx, by, bz, mode) {
 }
 /* a wall between two points */
 const walled = (ax, ay, az, bx, by, bz) => !!ray(ax, ay, az, bx, by, bz, 1);
-/* every object within r m of a point, once each */
-function near(x, z, r) {
-  const T = S.T, G = T.grid, C = OBJS.cell, out = [], st = ++S.oq, M = S.om, dyn = S.dyn.size;
-  const i1 = Math.min(G.nx - 1, Math.floor((x + r - T.x0) / C)), j1 = Math.min(G.nz - 1, Math.floor((z + r - T.z0) / C));
-  for (let j = Math.max(0, Math.floor((z - r - T.z0) / C)); j <= j1; j++) for (let i = Math.max(0, Math.floor((x - r - T.x0) / C)); i <= i1; i++) {
+/* every object within r m of a point, once each. out: a list of the caller's to fill instead of a new one, for a caller that only walks it
+   (stepMan, wayTo: every step); a square in one cell with no dynamic object on it hands back that cell's own list, which holds each once */
+function near(x, z, r, out) {
+  const T = S.T, G = T.grid, C = OBJS.cell, st = ++S.oq, M = S.om, dyn = S.dyn.size;
+  const i0 = Math.max(0, Math.floor((x - r - T.x0) / C)), j0 = Math.max(0, Math.floor((z - r - T.z0) / C)), i1 = Math.min(G.nx - 1, Math.floor((x + r - T.x0) / C)), j1 = Math.min(G.nz - 1, Math.floor((z + r - T.z0) / C));
+  if (out) { const k = j0 * G.nx + i0; if (i0 === i1 && j0 === j1 && !(dyn && S.dyn.has(k))) return (G.f[k] && G.c[k]) || NEARB.none; out.length = 0; } else out = [];
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     const k = j * G.nx + i;
     if (G.f[k]) for (let _i = 0, _l = G.c[k], o = _l[0]; _i < _l.length; o = _l[++_i]) if (M[o.id] !== st) { M[o.id] = st; out.push(o); }
     if (dyn) { const l = S.dyn.get(k); if (l) for (let _i = 0, _l = l, o = _l[0]; _i < _l.length; o = _l[++_i]) if (M[o.id] !== st) { M[o.id] = st; out.push(o); } }
   }
   return out;
 }
+const NEARB = { man: [], way: [], none: [] };   // near()'s lists for the two callers of every step: neither calls near again nor changes the grid while it walks its list
 /* how far a point is from an object's footprint: 0 on it */
 function footD(o, x, z) {
   const px = x - o.x, pz = z - o.z;
@@ -30421,13 +30428,16 @@ function place(u) {
    moveT: when it last moved; seenT: when the other side last had it in sight (spot); smk: smoke salvos left, smkT: when the next may go */
 function addVehicle(kind, id, team, x, z, h) {
   const side = S.E.sides[S.fac[team]], d = trnOf(kind, id, team) || (kind === 'truck' ? TRUCK : DEFS[kind][id]);
+  /* the fields the rest of the battle gives a vehicle later (parts, burn, mis, lane, mind...) from the start as undefined: one hidden class for
+     the units, not one each (cf-desempenho; the soldiers', addMan), so a read of u.x is a fast one. A field left off costs speed, never a result */
   const u = { kind, id, def: d, team, name: d.name || side.truck, col: [side.col, side.col2], x, z, y: hgt(x, z), h, ty: 0, tp: 0, sp: 0, v: { x: 0, y: 0, z: 0 },
     ctl: { drive: 0, turn: 0, brake: false, aim: null, aim2: null, fire: [false, false], sp: [0, 0], lock: null, fuse: 0, fix: false, ch: HOW.ch.length - 1 },
-    arms: d.arms.map(a => ({ d: a, cool: 0, ammo: Infinity, n: 0, t: -9 })), hp: d.hp, max: d.hp, fixed: false, rail: false, ai: null, inv: 0, hitT: -9, dead: false, gone: false, fix: null, fixLock: 0, moveT: S.t, seenT: -99, smk: SMOKE.n[kind] || 0, smkT: 0 };
+    arms: d.arms.map(a => ({ d: a, cool: 0, ammo: Infinity, n: 0, t: -9 })), hp: d.hp, max: d.hp, fixed: false, rail: false, ai: null, inv: 0, hitT: -9, dead: false, gone: false, fix: null, fixLock: 0, moveT: S.t, seenT: -99, smk: SMOKE.n[kind] || 0, smkT: 0, parts: undefined, mod: undefined, burn: undefined, burnBy: undefined, lastBy: undefined, end: undefined, fumeT: undefined, f: undefined, mis: undefined, ri: undefined, s: undefined, lane: undefined, ds: undefined, lgp: undefined, bel: undefined, belT: undefined, belS: undefined, trT: undefined, trl: undefined, cox: undefined, anaT: undefined, cnN: undefined, cnL: undefined, mindT: undefined, occ: undefined, mat: undefined, lastK: undefined, lvT: undefined, lv: undefined, oT: undefined, ox: undefined, oN: undefined, oW: undefined, osd: undefined, fld: undefined, home: undefined, run: undefined, lgc: undefined, caT: undefined, mind: undefined, cargo: undefined, bye: undefined, drWay: undefined, pm: undefined, capT: undefined, dr: undefined, wet: undefined, cvt: undefined, sq: undefined, pool: undefined, coxW: undefined, vcJ: undefined, vcC: undefined, kn: undefined, skill: undefined, cnX: undefined, cnXT: undefined, trip: undefined, drC: undefined, drH: undefined, sx: undefined, sz: undefined, vx: undefined, ln: undefined, drS: undefined, hqT: undefined, hq: undefined, es: undefined, drB: undefined, help: undefined, drK: undefined, rqa: undefined, cnaS: undefined, tmp: undefined, mr: undefined, hrun: undefined, vl: undefined, lgg: undefined, flI: undefined, me: undefined, kdB: undefined, rearmT: undefined, ord: undefined, job: undefined, jk: undefined, agg: undefined, rpv: undefined, caNo: undefined, cnaN: undefined, mev: undefined, rp: undefined, drop: undefined, cnDF: undefined };
   if (d.trn) trnInit(u);
   Object.assign(u, intact(d)); refit(u); gunDir(u); S.units.push(u); return u;
 }
-const brain = ci => ({ jam: null, jamT: 0, free: 0, fs: 1, wo: -1, ws: 1, wpT: 0, path: null, hc: null, hcT: 0, think: rand(0, GAI.think), tgt: null, low: null, los: false, air: 0, hurt: null, hurtT: -99, fd: 1e9, blocked: false, ci: ci || 0, off: 0, back: 0, seed: rand(0, 9), siege: rand(1, 3), wait: 0, n: 0, reloc: null, fm: null, mem: null, lm: { mem: null }, im: { mem: null }, inf: null, at: null, atT: 0, rest: 0, msl: null, mT: 0 });
+/* the vehicle's mind: the fields its AI sets later from the start as undefined, one hidden class for all (cf-desempenho, as addVehicle) */
+const brain = ci => ({ jam: null, jamT: 0, free: 0, fs: 1, wo: -1, ws: 1, wpT: 0, path: null, hc: null, hcT: 0, think: rand(0, GAI.think), tgt: null, low: null, los: false, air: 0, hurt: null, hurtT: -99, fd: 1e9, blocked: false, ci: ci || 0, off: 0, back: 0, seed: rand(0, 9), siege: rand(1, 3), wait: 0, n: 0, reloc: null, fm: null, mem: null, lm: { mem: null }, im: { mem: null }, inf: null, at: null, atT: 0, rest: 0, msl: null, mT: 0, dn: undefined, mgi: undefined, thr: undefined, mgT: undefined, mm: undefined, eng: undefined, gsI: undefined, park: undefined, pT: undefined, hs: undefined, dfp: undefined, shT: undefined });
 /* AI unit: fixed ones sit at x, z; the others ride route ri at distance s from the enemy airfield (rail) until the AI takes them off it */
 function addUnit(kind, team, x, z, id, fixed, ri, s, lane, ci) {
   const u = addVehicle(kind, id || S.E.sides[S.fac[team]].aa, team, x, z, team ? Math.PI : 0);
@@ -32583,7 +32593,7 @@ function told(a, t, oc, d, air) {   // has one of its side that knows t told a, 
 function meter(a, t) {
   const M = a.pm || (a.pm = new Map());
   let e = M.get(t);
-  if (!e) { e = { v: 0, t: -99, kn: false, kt: 0, told: false, los: true, lt: -9, rc: 0, ic: 0, rt: 0, k0: -1, ex: 0, ez: 0 }; M.set(t, e); if (M.size > 48) for (const [k, q] of M) if (k !== t && (S.t - q.t > 8 || k.dead)) M.delete(k); }
+  if (!e) { e = { v: 0, t: -99, kn: false, kt: 0, told: false, los: true, lt: -9, rc: 0, ic: 0, rt: 0, k0: -1, ex: 0, ez: 0, mis: undefined, on: undefined }; M.set(t, e); if (M.size > 48) for (const [k, q] of M) if (k !== t && (S.t - q.t > 8 || k.dead)) M.delete(k); }   // mis (notice) and on (aimErr) there from the start: one hidden class for every meter
   return e;
 }
 function notice(a, t) {
@@ -33067,7 +33077,7 @@ function wayTo(M, x, z, gx, gz, r, heavy) {
   let b = null, bt = L, bl = 0, bR = 0;
   WAY.x = gx; WAY.z = gz;
   if (heavy) return WAY;
-  for (let _i = 0, _l = near(x + ux * L / 2, z + uz * L / 2, L / 2 + r), o = _l[0]; _i < _l.length; o = _l[++_i]) {
+  for (let _i = 0, _l = near(x + ux * L / 2, z + uz * L / 2, L / 2 + r, NEARB.way), o = _l[0]; _i < _l.length; o = _l[++_i]) {
     if (S.os[o.id] > 1 || (o.K.sight && !o.K.rock) || o.K.veil) continue;   // a rock is gone round as a tree is; a bush is walked through
     const px = o.x - x, pz = o.z - z, t = px * ux + pz * uz, l = pz * ux - px * uz, R = (o.rd || o.r) + r;
     if (t <= 0 || Math.abs(l) >= R || Math.hypot(gx - o.x, gz - o.z) < R) continue;
@@ -33512,11 +33522,15 @@ function onRoad(x, z) {
   return false;
 }
 const manY = (x, z) => { const k = kindAt(x, z); return hgt(x, z) + ((k === 9 || k === 8) && onRoad(x, z) ? ROADH : 0); };
+/* the fields the rest of the battle gives a soldier later (m.rf, m.fc, m.cbo, m.pm...), the most common there from the start as undefined: a
+   handful of hidden classes for the soldiers, not one each by the order their fields came in (218 in a battle of 250), so a read of m.x is a
+   fast one. Under 128 fields in all: past that V8 keeps the object as a dictionary; and none deleted (a jump's end sets m.para to undefined),
+   which would make that soldier one too. tests/shapes.js keeps them so */
 function addMan(id, team, x, z, h) {
   const d = KITS[id], m = { man: 1, kind: 'inf', id, def: d, team, name: d.name, x, z, y: manY(x, z), h, ap: 0, st: 0, stT: 0, swT: 0, v: { x: 0, y: 0, z: 0 }, f: { x: Math.cos(h), y: 0, z: -Math.sin(h) },
     ctl: { mx: 0, mz: 0, run: false, st: 0, aim: null, fire: false, ads: false, w: 0, nade: 0, rl: false, sp: 0 },
     arms: d.arms.map(a => ({ d: a, mag: a.mag || 1, res: a.k ? a.n - 1 : a.mags, cool: 0, rl: 0, t: -9, lock: null, lockT: 0 })), w: 0, nades: MAN.nade.n, smk: MAN.smk.n, kit: BLD.kit, chg: BLD.charge.n, ncool: 0, held: false,
-    hp: d.hp, max: d.hp, wl: 0, wa: 0, stam: 1, wind: false, sup: -9, step: 0, ai: null, sq: null, inv: 0, hitT: -9, shotT: -9, moveT: S.t, seenT: -99, cv: null, cvT: 0, dead: false, gone: false, lastBy: null };
+    hp: d.hp, max: d.hp, wl: 0, wa: 0, stam: 1, wind: false, sup: -9, step: 0, ai: null, sq: null, inv: 0, hitT: -9, shotT: -9, moveT: S.t, seenT: -99, cv: null, cvT: 0, dead: false, gone: false, lastBy: null, mis: undefined, mn: undefined, rf: undefined, mo: undefined, tar: undefined, bnd: undefined, mil: undefined, bq: undefined, stillT: undefined, cc: undefined, bt: undefined, pi: undefined, rk: undefined, fc: undefined, fy: undefined, cbo: undefined, rid: undefined, cbqT: undefined, utT: undefined, anaT: undefined, rn: undefined, sw: undefined, ut: undefined, cbT: undefined, cbK: undefined, pm: undefined, flI: undefined, cbh: undefined, pa: undefined, gh: undefined, cbl: undefined, lidR: undefined, est: undefined, cnX: undefined, cbz: undefined, rfP: undefined, fly: undefined, cnXT: undefined, cbpx: undefined, dst: undefined, urbS: undefined, kn: undefined, dg: undefined, cbpz: undefined, ln: undefined, tpQ: undefined, cby: undefined, skill: undefined, mvCv: undefined, cbin: undefined, sayK: undefined, tpR: undefined, cbi: undefined, sayT: undefined, ffG: undefined, cbj: undefined, pelL: undefined, sayN: undefined, flD: undefined, ffT: undefined, tpH: undefined, ffB: undefined, sx: undefined, cnDF: undefined, sz: undefined, cbps: undefined, nAt: undefined, ffQ: undefined, ntT: undefined, pn: undefined };
   S.men.push(m); return m;
 }
 const manEye = m => ({ x: m.x, y: m.y + STANCE[m.st].eye * MAN.sc, z: m.z });
@@ -33540,7 +33554,7 @@ function cover(m) {
   m.cvT = S.t + COVER.every; return coverAt(m.x, m.z, m.cv || (m.cv = { c: 0, p: 0, x: 0, z: 0, all: false }));
 }
 /* how far off a soldier can be made out: its stance, its cover, and whether it has just fired */
-const visR = m => MAN.see * STANCE[m.st].vis * (1 - (cover(m).all || m.st ? cover(m).c : 0)) * (S.t - m.shotT < 2 ? MAN.flash : 1);
+const visR = m => { const c = cover(m); return MAN.see * STANCE[m.st].vis * (1 - (c.all || m.st ? c.c : 0)) * (S.t - m.shotT < 2 ? MAN.flash : 1); };   // cover once: a second call only handed back the same m.cv
 /* a wounded soldier bleeds until it has kept still, without firing, long enough to bandage; lying down it is quicker */
 function bleed(m, dt) {
   const M = DMG.man;
@@ -33577,7 +33591,7 @@ function killMan(m, by) {
   if (m.aid) Net.aidown(m, by);
   if (m === S.my) playerDown(by);
 }
-function manDir(m) { const cp = Math.cos(m.ap); m.f = { x: Math.cos(m.h) * cp, y: Math.sin(m.ap), z: -Math.sin(m.h) * cp }; }
+function manDir(m, h = m.h, ap = m.ap) { const cp = Math.cos(ap); m.f = { x: Math.cos(h) * cp, y: Math.sin(ap), z: -Math.sin(h) * cp }; }   // h ap: stepMan hands over what it has just read or set
 /* what a soldier's special does when it goes. relay: how its owner tells the room (a guided one as ord, with its target; the others as toss) */
 const TOSS = ['heat', 'nade', 'smk'];
 /* a hand grenade flies, bounces and rolls until its fuse burns down, fuse s after the throw (a drone's grenade still bursts where it lands).
@@ -33645,8 +33659,8 @@ function toss(m, k) {
   return b;
 }
 function manArms(m, dt) {
-  const c = m.ctl; let a = m.arms[m.w];
-  if (c.w !== m.w && m.arms[c.w] && !(a.rl > 0)) { m.w = c.w; m.swT = S.t + (a.d.set || m.arms[c.w].d.set || MAN.swap); a = m.arms[m.w]; a.lock = null; }
+  const c = m.ctl, A = m.arms, mw = m.w; let a = A[mw];   // read once: the soldier's object is a dear read (stepMan)
+  if (c.w !== mw && A[c.w] && !(a.rl > 0)) { m.w = c.w; m.swT = S.t + (a.d.set || A[c.w].d.set || MAN.swap); a = A[c.w]; a.lock = null; }
   const w = a.d, full = w.k ? 1 : w.mag;
   if (w.set && m.v.x * m.v.x + m.v.z * m.v.z > .3) m.swT = Math.max(m.swT, S.t + w.set * .6);   // a mortar carried a few steps is laid again
   a.cool -= dt;
@@ -33659,9 +33673,10 @@ function manArms(m, dt) {
 }
 /* a vehicle of the other side driving over where a soldier stands */
 function ranOver(m) {
+  const t = m.team, x = m.x, z = m.z, o2 = MAN.over * MAN.over;   // read once, not once a vehicle: the soldier's object is a dear read (stepMan)
   for (let _i = 0, _l = S.units, u = _l[0]; _i < _l.length; u = _l[++_i]) {
-    if (u.dead || u.team === m.team || u.v.x * u.v.x + u.v.z * u.v.z < MAN.over * MAN.over || Math.abs(u.x - m.x) > 9 || Math.abs(u.z - m.z) > 9) continue;
-    toBody(u, m.x - u.x, 0, m.z - u.z, 0);
+    if (u.dead || u.team === t || u.v.x * u.v.x + u.v.z * u.v.z < o2 || Math.abs(u.x - x) > 9 || Math.abs(u.z - z) > 9) continue;
+    toBody(u, x - u.x, 0, z - u.z, 0);
     if (Math.abs(HB[0]) < u.def.env[3] && Math.abs(HB[2]) < u.def.env[5]) return u;
   }
   return null;
@@ -33674,18 +33689,19 @@ const MANB = { dt: 1 / 30, k: 0, at: () => ((MANB.k ^= 1) ? MANB.dt / 2 : 0) };
    manThink's): mgrNear(x, z, r) hands back, in the order of S.men, every soldier that may be within r m of x z, a few more too, so a scan
    over them makes the same tests on the same soldiers in the same order as one over S.men (they test the distance first). Made again each
    step (S.t) or when S.men is another list; a soldier added since is always in it, and pad m covers a step's walk or ride */
-const MGR = { c: 250, pad: 100, L: null, S: null, t: NaN, n: 0, g: new Map(), idx: [] };
+const MGR = { c: 250, pad: 100, L: null, S: null, t: NaN, n: 0, g: new Map(), mk: new Uint8Array(0) };   // mk: a mark per index, the cells' soldiers taken in index order by one pass instead of a sort
 function mgrNear(x, z, r) {
   const M = MGR, L = S.men;
   if (M.L !== L || M.t !== S.t || M.S !== S) {
     M.L = L; M.t = S.t; M.S = S; M.n = L.length; M.g.clear();
     for (let i = 0; i < L.length; i++) { const o = L[i], k = Math.floor(o.x / M.c) * 4096 + Math.floor(o.z / M.c); let a = M.g.get(k); if (!a) M.g.set(k, (a = [])); a.push(i); }
   }
-  const R = r + M.pad, i0 = Math.floor((x - R) / M.c), i1 = Math.floor((x + R) / M.c), j0 = Math.floor((z - R) / M.c), j1 = Math.floor((z + R) / M.c), I = M.idx; I.length = 0;
+  const R = r + M.pad, i0 = Math.floor((x - R) / M.c), i1 = Math.floor((x + R) / M.c), j0 = Math.floor((z - R) / M.c), j1 = Math.floor((z + R) / M.c);
   if (!Number.isFinite(i0 + i1 + j0 + j1) || (i1 - i0 + 1) * (j1 - j0 + 1) > 400) return L.slice();   // a point off the map or a wide look: all of them
-  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const a = M.g.get(i * 4096 + j); if (a) for (const n of a) I.push(n); }
-  I.sort((a, b) => a - b);
-  const out = []; for (const n of I) out.push(L[n]);
+  if (M.mk.length < M.n) M.mk = new Uint8Array(M.n * 2);
+  const K = M.mk; let lo = M.n, hi = -1;
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const a = M.g.get(i * 4096 + j); if (a) for (let k = 0; k < a.length; k++) { const n = a[k]; K[n] = 1; if (n < lo) lo = n; if (n > hi) hi = n; } }
+  const out = []; for (let n = lo; n <= hi; n++) if (K[n]) { K[n] = 0; out.push(L[n]); }   // the same soldiers in the same order as the sorted indices, the marks left clear
   for (let n = M.n; n < L.length; n++) out.push(L[n]);
   return out;
 }
@@ -33700,20 +33716,23 @@ function stepMan(m, dt) {
     if (!m.down) fortPose(m);
     if (!m.down) bldPose(m);
   }
-  const c = m.ctl, x0 = m.x, y0 = m.y, z0 = m.z, k = m.ai ? MAN.turn * dt : 9;
-  if (c.st !== m.st && S.t >= m.stT) { m.st += Math.sign(c.st - m.st); m.stT = S.t + MAN.stT; }
-  if (c.aim) { m.h = wrap(m.h + clamp(wrap(Math.atan2(-c.aim.z, c.aim.x) - m.h), -k, k)); m.ap += clamp(Math.asin(clamp(c.aim.y, -1, 1)) - m.ap, -k, k); }
-  manDir(m);
-  const go = Math.hypot(c.mx, c.mz), run = c.run && go > .1 && m.st === 0 && !m.wind && !c.ads;
+  /* the body reads the soldier once (cf-desempenho): his object has one of a couple of hundred shapes, so each read or write of it is a dear
+     lookup; nothing from here to manArms moves him, turns him or changes his stance but these lines, which keep the locals with him */
+  const c = m.ctl, x0 = m.x, y0 = m.y, z0 = m.z, k = m.ai ? MAN.turn * dt : 9, aim = c.aim;
+  let st = m.st, stT = m.stT, h = m.h, ap = m.ap, x = x0, y = y0, z = z0;
+  if (c.st !== st && S.t >= stT) { m.st = st += Math.sign(c.st - st); m.stT = stT = S.t + MAN.stT; }
+  if (aim) { m.h = h = wrap(h + clamp(wrap(Math.atan2(-aim.z, aim.x) - h), -k, k)); m.ap = ap += clamp(Math.asin(clamp(aim.y, -1, 1)) - ap, -k, k); }
+  manDir(m, h, ap);
+  const go = Math.hypot(c.mx, c.mz), run = c.run && go > .1 && st === 0 && !m.wind && !c.ads;
   m.stam = 1; m.wind = false;   // o fôlego é infinito (cf-folego): a corrida não cansa
-  if (go > .01 && S.t >= m.stT) {
-    const v = (run ? MAN.run : MAN.walk * STANCE[m.st].spd * (c.ads ? MAN.ads.spd : 1)) * (1 - Math.min(MAN.limp[1], m.wl * MAN.limp[0])) * Math.min(1, go) / go * dt * rubble(m.x, m.z);
-    let nx = m.x + c.mx * v, nz = m.z + c.mz * v;
-    for (let _i = 0, _l = near(nx, nz, 1), o = _l[0]; _i < _l.length; o = _l[++_i]) if (S.os[o.id] < 2 && pushOut(o, nx, nz, MAN.r * MAN.sc)) { nx += PUSH.x; nz += PUSH.z; }   // a wall or a trunk: it slides along it
-    const ny = hgt(nx, nz), h0 = hgt(m.x, m.z), wet = ny <= S.T.WL + .2 && !(h0 <= S.T.WL + .2 && ny >= h0 - .01);   // one set down in the water (out of a hull afloat, thrown from one) wades out: a step no deeper (cf-obras-sair)
-    if (!(wet || (ny - h0) / (Math.hypot(nx - m.x, nz - m.z) || 1) > 1.1 || nx < 0 || nx > S.W || Math.abs(nz) > S.HW)) { m.x = nx; m.y = manY(nx, nz); m.z = nz; m.step += Math.hypot(nx - x0, nz - z0) * MOVE.stride[run ? 1 : 0]; m.moveT = S.t; }
+  if (go > .01 && S.t >= stT) {
+    const v = (run ? MAN.run : MAN.walk * STANCE[st].spd * (c.ads ? MAN.ads.spd : 1)) * (1 - Math.min(MAN.limp[1], m.wl * MAN.limp[0])) * Math.min(1, go) / go * dt * rubble(x0, z0);
+    let nx = x0 + c.mx * v, nz = z0 + c.mz * v;
+    for (let _i = 0, _l = near(nx, nz, 1, NEARB.man), o = _l[0]; _i < _l.length; o = _l[++_i]) if (S.os[o.id] < 2 && pushOut(o, nx, nz, MAN.r * MAN.sc)) { nx += PUSH.x; nz += PUSH.z; }   // a wall or a trunk: it slides along it
+    const ny = hgt(nx, nz), h0 = hgt(x0, z0), wet = ny <= S.T.WL + .2 && !(h0 <= S.T.WL + .2 && ny >= h0 - .01), d = Math.hypot(nx - x0, nz - z0);   // one set down in the water (out of a hull afloat, thrown from one) wades out: a step no deeper (cf-obras-sair)
+    if (!(wet || (ny - h0) / (d || 1) > 1.1 || nx < 0 || nx > S.W || Math.abs(nz) > S.HW)) { m.x = x = nx; m.y = y = manY(nx, nz); m.z = z = nz; m.step += d * MOVE.stride[run ? 1 : 0]; m.moveT = S.t; }
   }
-  m.run = run; m.v = { x: (m.x - x0) / dt, y: (m.y - y0) / dt, z: (m.z - z0) / dt };
+  m.run = run; m.v = { x: (x - x0) / dt, y: (y - y0) / dt, z: (z - z0) / dt };
   manArms(m, dt);
   const u = (m.rk = (m.rk | 0) + 1) & 3 ? null : ranOver(m);   // a hull moves a fraction of its length in four steps
   if (u) { m.by = Net.ref(u); killMan(m, u); }
@@ -33730,11 +33749,13 @@ function ghostMan(m, dt) {
 /* ---------- infantry: squads and their AI ----------
    A squad is its men, the leader first, and like a vehicle on its road an anchor s on route ri that the men keep a loose formation around
    (slot). state 0: it advances with its column, 1: broken, it has fallen back to s0. It rides in a truck as u.cargo, a list of kits */
-const manBrain = i => ({ jam: null, jamT: 0, free: 0, fs: 1, wo: -1, ws: 1, wpT: 0, path: null, los: false, think: rand(0, IAI.think), tgt: null, mem: null, gx: 0, gz: 0, st: 0, run: false, seed: rand(0, 9), hurt: null, hurtT: -99, cs: null, wT: 0, flank: false, i: i || 0 });
+/* the fields the rest of the mind gives a soldier's brain later (A.vT, A.fg, A.cbp...), there from the start as undefined: one hidden class for
+   every brain, not one by the order its fields came in (117 of them in a battle of 250), so each read of A.x is a fast one and not a lookup */
+const manBrain = i => ({ jam: null, jamT: 0, free: 0, fs: 1, wo: -1, ws: 1, wpT: 0, path: null, los: false, think: rand(0, IAI.think), tgt: null, mem: null, gx: 0, gz: 0, st: 0, run: false, seed: rand(0, 9), hurt: null, hurtT: -99, cs: null, wT: 0, flank: false, i: i || 0, sT: undefined, vT: undefined, wT2: undefined, hlT: undefined, urbAt: undefined, fgx: undefined, fgz: undefined, fg: undefined, cbp: undefined, cbcgx: undefined, cbcgz: undefined, cbcg: undefined, mv: undefined, dsh: undefined, lw: undefined, dhide: undefined, fm: undefined, dof: undefined, trT: undefined, sol: undefined, trl: undefined, wait: undefined, urbH: undefined, trw: undefined, dn: undefined, nm: undefined, rz: undefined, rx: undefined, wx: undefined, cbpa: undefined, pathT: undefined, bx: undefined, wz: undefined, flT: undefined, bz: undefined, cbw: undefined, hl: undefined, drb: undefined, brk: undefined, dw: undefined, brkT: undefined, dx: undefined, lidP: undefined, mdT: undefined, mH: undefined, crwD: undefined, cbpT: undefined, crw: undefined, rsc: undefined, rst: undefined, rT: undefined, rsm: undefined, ccp: undefined, rT2: undefined, rcv: undefined });
 /* a squad's number, which its soldiers' rows carry: the lowest one free on its side, 1 to 31 */
 const sqId = t => { for (let i = 1; i < 32; i++) if (!S.squads.some(q => q.team === t && q.id === i) && !S.units.some(u => u.cvt && u.cvt.t === t && u.cvt.id === i && !u.dead)) return i; return 31; };   // nor one a squad aboard keeps (VET)
 function addSquad(team, x, z, ri, s, kits) {
-  const E = INF[S.era][S.fac[team]], q = { team, men: [], n0: 0, live: 0, ri, s, s0: s, ds: team ? 1 : -1, fixed: false, state: 0, think: rand(0, IAI.think), fd: 1e9, pd: 1, id: sqId(team) };
+  const E = INF[S.era][S.fac[team]], q = { team, men: [], n0: 0, live: 0, ri, s, s0: s, ds: team ? 1 : -1, fixed: false, state: 0, think: rand(0, IAI.think), fd: 1e9, pd: 1, id: sqId(team), mis: undefined, bb: undefined, lid: undefined, tec: undefined, eq: undefined, eqN: undefined, eqL: undefined, lidT: undefined, eqT: undefined, job: undefined, jk: undefined, ord: undefined, at: undefined, pts: undefined, tp: undefined, col: undefined, ts: undefined, mo: undefined, lgp: undefined, mob: undefined, cnN: undefined, cnL: undefined, mindT: undefined, cnx: undefined, mvCT: undefined, cnz: undefined, mvC: undefined, bel: undefined, cnT: undefined, belT: undefined, belS: undefined, hf: undefined, halt: undefined, pat: undefined, rc: undefined, lod: undefined, bg: undefined, fala: undefined, drP: undefined, mvTec: undefined, mvB: undefined, apK: undefined, caT: undefined, drPer: undefined, mind: undefined, medLd: undefined, mnvQ: undefined, dfpV: undefined, dfpRS: undefined, embL: undefined, bmO: undefined, dfpK: undefined, bmA: undefined, snp: undefined, dfpR: undefined, ptT: undefined, dfpP: undefined, back: undefined, op: undefined, lidK: undefined, patT: undefined, cnX: undefined, cgP: undefined, digT: undefined, medC: undefined, cnXT: undefined, wkT: undefined, cnP: undefined, vx: undefined, aidPT: undefined, dr: undefined, rdT: undefined, drB: undefined, drC: undefined, drH: undefined };   // the fields the rest of the battle gives a squad later there from the start, undefined: one hidden class for the squads, not one each (as manBrain)
   (kits || SQUAD[S.era]).forEach((k, i) => {
     if (S.men.length >= IAI.cap) return;
     const a = rand(0, TAU), c = clearOf(x + Math.cos(a) * (2 + i), z + Math.sin(a) * (2 + i), 1, {}), m = addMan(E[k], team, c.x, c.z, team ? Math.PI : 0);
@@ -35134,11 +35155,12 @@ const MSL = {
     const dx = t.x - p.x, dy = t.y - p.y, dz = t.z - p.z, R = Math.hypot(dx, dy, dz) || 1, tv = vel(t), pv = vel(p), vc = -(tv.x * dx + tv.y * dy + tv.z * dz) / R, run = t.q ? t.def.vmax * ASPD : Math.hypot(tv.x, tv.z);
     const rho = Math.exp(-Math.max(0, (p.y + t.y) / 2) / MSL.H), up = dy / R * GR, vm = Math.max(D.vmin, 120);
     let v = Math.max(D.v0 || 0, Math.hypot(pv.x || 0, pv.y || 0, pv.z || 0)), s = 0, rmax = 0, rne = 0, tof = 0;
-    for (let T = .25; T < D.life; T += .25) {
-      v += ((T < D.mot[0] ? D.mot[1] : T < D.mot[0] + D.mot[2] ? D.mot[3] : 0) - D.cd * rho * v * v - up) * .25; s += v * .25;
-      if (v < vm && T > D.mot[0] + D.mot[2]) break;
-      rmax = Math.max(rmax, s + vc * T); rne = Math.max(rne, s - run * Math.max(0, T - 1.5));
-      if (!tof && s + vc * T >= R) tof = T;
+    const L = D.life, M = D.mot, m0 = M[0], m1 = M[1], m2 = M[0] + M[2], m3 = M[3], cr = D.cd * rho;   // the motor and the drag read once, not once a quarter second of the run
+    for (let T = .25; T < L; T += .25) {
+      v += ((T < m0 ? m1 : T < m2 ? m3 : 0) - cr * v * v - up) * .25; s += v * .25;
+      if (v < vm && T > m2) break;
+      const r = s + vc * T; rmax = Math.max(rmax, r); rne = Math.max(rne, s - run * Math.max(0, T - 1.5));
+      if (!tof && r >= R) tof = T;
     }
     return { R, rmin: D.arm + Math.max(0, vc) * (D.safe + .6) + 120, rmax, rne: Math.min(rne, rmax), tof };
   },
@@ -35307,11 +35329,12 @@ const airR = d => d.hitS || (d.hitS = Math.max(1, ...d.parts.filter(q => q.box).
 const AH = { p: null, s: 2, t: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
 function airHop(b, dur, rest) {
   let best = null, bs = 2;
+  const bx = b.x, by = b.y, bz = b.z, bvx = b.vx, bvy = b.vy, bvz = b.vz;   // the round read once, not once an aircraft: nothing in the loop moves it
   for (let _i = 0, _l = S.planes, p = _l[0]; _i < _l.length; p = _l[++_i]) {
-    if (p.dead || safe(p, b)) continue;
-    const vx = b.vx - p.v.x, vy = b.vy - p.v.y, vz = b.vz - p.v.z, ex = b.x - p.x + p.v.x * rest, ey = b.y - p.y + p.v.y * rest, ez = b.z - p.z + p.v.z * rest;
+    if (p.dead) continue;
+    const V = p.v, vx = bvx - V.x, vy = bvy - V.y, vz = bvz - V.z, ex = bx - p.x + V.x * rest, ey = by - p.y + V.y * rest, ez = bz - p.z + V.z * rest;
     const R = airR(p.def) + (Math.abs(vx) + Math.abs(vy) + Math.abs(vz)) * dur;
-    if (Math.abs(ex) > R || Math.abs(ey) > R || Math.abs(ez) > R) continue;
+    if (Math.abs(ex) > R || Math.abs(ey) > R || Math.abs(ez) > R || safe(p, b)) continue;   // safe() only reads, so the box first: most aircraft are far
     const T = airSeg(p, ex - vx * dur, ey - vy * dur, ez - vz * dur, vx * dur, vy * dur, vz * dur);
     if (T < bs) { bs = T; best = p; AH.t = -dur * (1 - T); AH.x = p.x + ex - vx * dur * (1 - T); AH.y = p.y + ey - vy * dur * (1 - T); AH.z = p.z + ez - vz * dur * (1 - T); AH.vx = vx; AH.vy = vy; AH.vz = vz; }
   }
@@ -35391,9 +35414,9 @@ function stepShots(dt) {
         }
         if (!b.gone) {   // a soldier: the first whose body (manSeg) the round meets in this step, if before the vehicle; a near miss pins an AI one
           let hm = null, mt = hu ? ht : 0;
-          const ya = b.y - b.vy * back, ylo = Math.min(ya, b.y), yhi = Math.max(ya, b.y);   // the hop's height, from its start (a wall or the ground may have cut it short)
+          const ya = b.y - b.vy * back, ylo = Math.min(ya, b.y), yhi = Math.max(ya, b.y), bx = b.x, bz = b.z;   // the hop's height, from its start (a wall or the ground may have cut it short); bx bz: the round read once for every soldier (nothing in the loop moves it)
           for (let _i = 0, _l = S.men, m = _l[0]; _i < _l.length; m = _l[++_i]) {
-            const rx = m.x - b.x, rz = m.z - b.z;
+            const rx = m.x - bx, rz = m.z - bz;
             if (m.dead || m.in || rx * rx + rz * rz > 900 || safe(m, b)) continue;   // the 30 m first: safe() only reads (team, shooter, FF), so the order is free, and it was called for every soldier on the map, ~45 000 times a step in a fight (cf-lag-3). Aboard: the vehicle takes it (and passes it on, ENT.share); his body at the seat swallowed rounds unharmed
             const t = clamp((rx * b.vx + rz * b.vz) / (b.vx * b.vx + b.vz * b.vz || 1), -back, 0), d = Math.hypot(rx - b.vx * t, rz - b.vz * t), y = b.y + b.vy * t - m.y, H = STANCE[m.st].h * MAN.sc;
             if (d < MHIT.R[m.st] * MAN.sc && yhi > m.y - .5 && ylo < m.y + H + .5) {   // near enough: where on the hop it meets his body; the first of all is struck (the order of the list chose it)
@@ -35434,8 +35457,9 @@ function stepShots(dt) {
       if (Math.min(y0, b.y) < g + (S.cbup ? OBJS.air : 10)) {   // swept: the first vehicle, soldier or civilian anywhere on the hop, before the wall or the ground that ends it (as high as walls while someone stands upstairs or on a tower)
         for (let _i = 0, _l = S.units, u = _l[0]; _i < _l.length; u = _l[++_i]) if (!u.dead && Math.abs(u.x - b.x) < 40 && Math.abs(u.z - b.z) < 40 && !safe(u, b)) { const t = segBox(u, x0, y0, z0, b.x - x0, b.y - y0, b.z - z0); if (t < bt) { bt = t; du = u; } }   // the vehicle's box (cf-hitbox: a box 10 m wide and top m tall round its middle, with its hull at 1/GS of its size and any hop that entered the box struck it, 4 m beside a jeep)
         if (!b.smk && b.k !== 'smk') {   // a round goes through men no more than through a truck: it strikes the first one in its way
-          for (let _i = 0, _l = S.men, m = _l[0]; _i < _l.length; m = _l[++_i]) if (!m.dead && !m.in && !safe(m, b)) { const t = hopMan(m, x0, y0, z0, b.x, b.y, b.z); if (t >= 0 && t < bt) { bt = t; du = m; } }
-          if (S.civs) for (let _i = 0, _l = S.civs, c = _l[0]; _i < _l.length; c = _l[++_i]) if (!c.dead && !c.gone && !c.in) { const t = hopMan(c, x0, y0, z0, b.x, b.y, b.z); if (t >= 0 && t < bt) { bt = t; du = null; dc = c; } }   // last, so a civilian taken here is the nearest of all
+          const bx = b.x, by = b.y, bz = b.z;   // read once for every soldier; hopMan's box before safe(), which only reads, so the order is free
+          for (let _i = 0, _l = S.men, m = _l[0]; _i < _l.length; m = _l[++_i]) if (!m.dead && !m.in) { const t = hopMan(m, x0, y0, z0, bx, by, bz); if (t >= 0 && t < bt && !safe(m, b)) { bt = t; du = m; } }
+          if (S.civs) for (let _i = 0, _l = S.civs, c = _l[0]; _i < _l.length; c = _l[++_i]) if (!c.dead && !c.gone && !c.in) { const t = hopMan(c, x0, y0, z0, bx, by, bz); if (t >= 0 && t < bt) { bt = t; du = null; dc = c; } }   // last, so a civilian taken here is the nearest of all
         }
         if (bt <= 1) { b.x = x0 + (b.x - x0) * bt; b.y = y0 + (b.y - y0) * bt; b.z = z0 + (b.z - z0) * bt; g = hgt(b.x, b.z); wo = null; }
       }
@@ -40986,8 +41010,9 @@ function fortInit() {
 }
 /* the works near a point: those whose footprint, FCELL.pad m wider, touches its cell of a coarse grid kept for as long as none comes or goes */
 const FCELL = { m: 32, pad: 3.5 }, NONE = [];
+const fcKey = (i, j) => (i + 512) * 8192 + j + 4096;   // a function of its own, not a closure a call (fortsAt runs for every soldier each step)
 function fortsAt(x, z) {
-  const C = FCELL.m, key = (i, j) => (i + 512) * 8192 + j + 4096;
+  const C = FCELL.m, key = fcKey;
   if (!S.fg || S.fg.n !== S.fn) {
     const G = (S.fg = new Map()); G.n = S.fn;
     for (const f of S.forts) { if (f.F.span || f.F.cam) continue;   // a camouflage net shelters nobody (CNET)
@@ -49660,7 +49685,8 @@ function twrMan(m) {
     twrDown(m, tw); return;
   }
   if (m.tw) { m.tw = null; m.y = manY(m.x, m.z); }
-  const A = m === S.my || m.pid || m.net ? null : m.ai, f = fortsAt(m.x, m.z).find(q => q.k === 5 && q.prog >= 1 && !q.gone && q.team === m.team && (m.net || q !== m.twOff) && twrIn(q, m, m.net ? 0 : q.F.ladder));
+  const A = m === S.my || m.pid || m.net ? null : m.ai, l = fortsAt(m.x, m.z); let f = null;
+  for (let i = 0; i < l.length; i++) { const q = l[i]; if (q.k === 5 && q.prog >= 1 && !q.gone && q.team === m.team && (m.net || q !== m.twOff) && twrIn(q, m, m.net ? 0 : q.F.ladder)) { f = q; break; } }   // a loop, not find: no closure a soldier a step
   if (!f || (A && !twrIn(f, { x: A.gx, z: A.gz }, .5))) return;
   twrUp(m, f);
 }
@@ -63861,7 +63887,7 @@ function paraMan(m, dt) {
     if (!p || p.gone || p.dead) {
       if (p && p.dead) { paraJump(m, A, p); return; }   // the plane is going down: out, whatever the height
       if (!p && (A.wT = (A.wT || 0) + dt) < PARA.me.wait) return;   // a guest's plane not in his snapshot yet: he waits where he stands
-      delete m.para; m.y = manY(m.x, m.z); if (m === S.my) S.banner = { text: 'Salto cancelado', sub: 'O transporte não chegou', life: 3 }; return;
+      m.para = undefined; m.y = manY(m.x, m.z); if (m === S.my) S.banner = { text: 'Salto cancelado', sub: 'O transporte não chegou', life: 3 }; return;
     }
     m.x = p.x; m.z = p.z; m.y = p.y - 1; m.v = { x: p.v.x * ASPD, y: p.v.y * ASPD, z: p.v.z * ASPD }; m.inv = Math.max(m.inv, .3);
     const vh = Math.hypot(m.v.x, m.v.z) || 1, q = A.q, along = q ? ((q.x - m.x) * m.v.x + (q.z - m.z) * m.v.z) / vh : 1e9, dq = q ? Math.hypot(q.x - m.x, q.z - m.z) : 1e9;
@@ -63896,7 +63922,7 @@ function paraMan(m, dt) {
 }
 /* on the ground: hard, hurt, or dead if the canopy never held him */
 function paraDown(o, A, gy) {
-  const vy = -A.v.y; o.y = gy; o.v = { x: 0, y: 0, z: 0 }; delete o.para;
+  const vy = -A.v.y; o.y = gy; o.v = { x: 0, y: 0, z: 0 }; o.para = undefined;
   if (A.st === 'fall' && vy > PARA.chute.hard * 3) { killMan(o, o.lastBy); return; }
   if (vy > PARA.chute.hard) { o.hp -= o.max * PARA.chute.hurt; o.wl = Math.max(o.wl || 0, 1); o.hitT = S.t; if (o.hp <= 0) { killMan(o, o.lastBy); return; } }
   o.ctl.mx = o.ctl.mz = 0; o.st = 0; o.ctl.st = 0;
@@ -63951,10 +63977,10 @@ function paraDead(dt) {
   for (const m of S.men) {
     if (!m.dead || !m.para || m.net) continue;
     const A = m.para, gy = manY(m.x, m.z);
-    if (A.st === 'ride') { delete m.para; continue; }
+    if (A.st === 'ride') { m.para = undefined; continue; }
     const v = A.v; if (A.st === 'chute') { v.y += (-PARA.chute.dead - v.y) * Math.min(1, dt * 2); v.x *= .98; v.z *= .98; }   // the canopy, nobody holding it, spills air else v.y = Math.max(-PARA.fall.term, v.y - GR * dt);
     m.x += v.x * dt; m.z += v.z * dt; m.y += v.y * dt;
-    if (m.y <= gy) { m.y = gy; delete m.para; }
+    if (m.y <= gy) { m.y = gy; m.para = undefined; }
   }
 }
 /* ---- each step: the drops that are over, the dead jumpers' fall ---- */
@@ -64119,7 +64145,7 @@ ghostMan = (g => (m, dt) => {
     A.st = A.v.y < -18 ? 'fall' : 'chute'; A.h = m.h;
     m.ay = m.ay === undefined ? s.y : m.ay + A.v.y * dt; m.ay += (s.y - m.ay) * Math.min(1, dt * 6); m.y = Math.max(gy, m.ay); return;
   }
-  if (m.para && m.para.net) { delete m.para; m.ay = undefined; }
+  if (m.para && m.para.net) { m.para = undefined; m.ay = undefined; }
 })(ghostMan);
 /* ---------- the player's transport (PTR, cf-transporte-jogador) ----------
    A player flies a side's paratroopers' transport (PARA's planes: Ju 52, C-47, C-130J, Il-76MD) or a transport helicopter (UH-60, Mi-8, and

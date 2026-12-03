@@ -15,6 +15,8 @@ Abra `http://localhost:8080`. Para outra porta, `PORT=9000 npm start`. O jogo pr
 
 **Pack de modelos.** O servidor também entrega os modelos 3D livres de `models/pack/` (veículos, soldados e civis animados, armas e objetos; fontes, autores e licenças em `models/LICENSES.md`, refeitos por `node tools/pack/build.js`). A página os busca sob demanda e, enquanto não chegam ou sem eles (página aberta direto, servidor antigo), usa os modelos de antes. `?pack=0` desliga o pack; a distância e a quantidade de soldados animados seguem a qualidade gráfica do hangar (`?packq=0` a `3` força).
 
+**Medir o desempenho.** Com o servidor no ar, `node tools/bench/bench.js --url http://localhost:8080/` abre o jogo num Chrome sem janela e mede quatro cenas (campo aberto de tanque, cidade, voo a 1500 m e uma batalha de IA contra IA): FPS médio e 1% mais baixos, tempo de quadro, quanto do quadro vai para a simulação, a cena, o desenho e o HUD, chamadas de desenho e triângulos (por grupo com `BREAKDOWN=1`) e, numa placa de vídeo de verdade (`--gpu`), o tempo de GPU. Sem placa o Chrome desenha no processador: os FPS servem só para comparar duas versões na mesma máquina, e `--nodraw` mede só o lado do processador.
+
 Depois de atualizar o jogo, reinicie o servidor: a página nova funciona com um servidor antigo, mas sem o que ele não conhece (conquista, requisição, rádios, drones, tripulação, obras, sapadores, minas, postos, lançadores de foguetes, economia, general, espectador, logística, recuperação e evacuação, pontes destrutíveis e pontões, reconstrução de pontes e pontões fora das pontes, e as perguntas novas do general: missões, cartão da unidade, lotes e minas).
 
 ## Quatro jeitos de entrar

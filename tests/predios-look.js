@@ -59,9 +59,29 @@ console.log('-- where a piece settles --');
   ok(Math.abs(bfxFloor(o, out.x, o.y + 3, out.z) - $('hgt')(out.x, out.z)) < 1e-6, 'out of its footprint: the ground');
   const q = { x: 0, y: 0, z: 0, w: 1 }, h = Math.SQRT1_2;
   ok(Math.abs(bfxExt(q, 2, 3, 4) - 1.5) < 1e-9 && Math.abs(bfxExt({ x: 0, y: 0, z: h, w: h }, 2, 3, 4) - 1) < 1e-9, 'a box lies on its lowest corner: half its height upright, half its width on its side');
-  const Bx = $('BFX');
-  ok(Bx.pl.every((n, i) => !i || n > Bx.pl[i - 1]) && Bx.rl.every((n, i) => !i || n > Bx.rl[i - 1]) && Bx.budget[0] <= 80, 'fewer pieces on Baixa: the lighter path (' + Bx.pl + ' in the air, ' + Bx.rl + ' left)');
-  ok(Bx.modes.length === 3 && Bx.modes[Bx.mode], 'three looks, one picked (' + Bx.mode + ')');
+}
+console.log('-- a building that comes down: fewer pieces on Baixa, one boom however many fall --');
+{
+  /* the pieces made and the booms played, with the scene's objects reduced to what they record */
+  const Q = 'function () { this.x = 0; this.y = 0; this.z = 0; this.w = 1; } Q.prototype.copy = Q.prototype.set = Q.prototype.setFromAxisAngle = Q.prototype.multiply = function () { return this; };';
+  vm.runInContext('function Q' + Q.slice(8) + '\nconst THREE = { Quaternion: Q, Vector3: function () { this.set = () => this; } }, camera = { position: { x: 0, y: 0, z: 0 } }, CLOOK = { part: 0 }, gCity = null, XFX = { near: 0 };\n' +
+    'let gBfx = null; const booms = [], bxp = () => {}; fx.boom = (r, d) => booms.push([r, d]);\n' +
+    ['function bfxPiece(', 'function bfxCol(', 'function bfxChunks(', 'function bfxDown(', 'function bfxDust(', 'function bfxRedrop(', 'function bfxFrame('].map(fn).join('') +
+    '\nglobalThis.$bfx = lv => { const ps = []; for (let i = 0; i < 2000; i++) ps.push({ on: 0, i, q: new Q(), qt: new Q(), w: { set() {} }, c: { set() {}, getHex: () => 0 } }); gBfx = { lv, ps, pi: 0, made: 0, nd: 0, np: 0, dusts: 0, bt: -1e9, falls: [], own: new Map(), t: S.t, Y: {}, P: { setColorAt() {}, setMatrixAt() {}, instanceColor: {}, instanceMatrix: {} }, R: { instanceMatrix: {} }, M: { compose() {} }, v: { set() {} }, s: { set() {} } }; return gBfx; };\nglobalThis.$booms = booms;', C);
+  const big = near('block').filter(o => o.B.nl >= 3 && S.os[o.id] < 2).slice(-1)[0], B = big.B;
+  const made = lv => { const G = C.$bfx(lv), up = [], c = $('camera').position; for (let e = 0; e < B.oR; e++) if (B.kd[e]) up.push(e, 0); c.x = big.x + 30; c.z = big.z; $('bfxDown')(big, up); return G.made; };
+  const lo = made(0), hi = made(2);
+  ok(lo > 20 && lo <= 120, 'Baixa: a block of flats comes down in at most 120 pieces in its frame (' + lo + ')');
+  ok(hi > lo * 2, 'Alta: the same block in many more, finer pieces (' + hi + ')');
+  const G = C.$bfx(2), bfxDust = $('bfxDust'), frame = $('bfxFrame'); C.$booms.length = 0;
+  for (let k = 0; k < 30; k++) bfxDust(null, big.x + 40 + k * 20, big.y, big.z, 6, 12, 0, 40 + k * 20, 1000);
+  S.t += .05; frame();
+  ok(C.$booms.length === 1 && Math.abs(C.$booms[0][1] - 10) < 1e-6, 'thirty that land in the same frame (a town under a nuke): one boom, the nearest, 10 m from the eye (' + JSON.stringify(C.$booms) + ')');
+  for (let k = 0; k < 30; k++) bfxDust(null, big.x + 40, big.y, big.z, 6, 12, 0, 40, 1000);
+  S.t += .05; frame(); S.t += .05; frame();
+  ok(C.$booms.length === 1, 'and the ones that land right after it are not heard over it (' + C.$booms.length + ')');
+  S.t += 1; bfxDust(null, big.x, big.y, big.z, 6, 12, 0, 40, 1000); S.t += .05; frame();
+  ok(C.$booms.length === 2 && G.falls.length > 0, 'one that falls a moment later is (' + C.$booms.length + ')');
 }
 console.log('-- the city sheet outlives the video card dying --');
 {

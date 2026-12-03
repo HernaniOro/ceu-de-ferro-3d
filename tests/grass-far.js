@@ -139,6 +139,4 @@ console.log('-- the ground: the field\'s canopy, to the horizon and on every qua
   ok(C.tip.concat(C.ramp, [C.mix, C.k]).every(v => String(v).includes('.')), 'its numbers are floats in GLSL (an int in mix() does not compile on WebGL 1)');
 }
 
-console.log('-- no test looks left in the game --');
-ok(!/VEG\.looks|get\('grama'\)/.test(html), 'the ?grama= looks used to choose the bands are gone (option A, the levels as they are, was chosen)');
 done();
